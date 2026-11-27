@@ -42,8 +42,11 @@ export async function pegarProxima(): Promise<Tarefa | null> {
   return row ?? null;
 }
 
-export async function heartbeat(id: number): Promise<void> {
-  await query(`UPDATE exec_tarefas SET heartbeat_em = now() WHERE id = $1`, [id]);
+/** Heartbeat do worker. Devolve o status atual (o worker usa pra detectar cancelamento e matar o processo). */
+export async function heartbeat(id: number): Promise<string | null> {
+  const r = await one<{ status: string }>(
+    `UPDATE exec_tarefas SET heartbeat_em = CASE WHEN status='rodando' THEN now() ELSE heartbeat_em END WHERE id = $1 RETURNING status`, [id]);
+  return r?.status ?? null;
 }
 
 export async function logar(tarefaId: number, mensagem: string, nivel: 'info' | 'aviso' | 'erro' = 'info'): Promise<void> {
@@ -51,9 +54,31 @@ export async function logar(tarefaId: number, mensagem: string, nivel: 'info' | 
   await heartbeat(tarefaId).catch(() => null);
 }
 
+// Só conclui quem ainda está 'rodando' — não sobrescreve uma tarefa cancelada/expirada.
 export async function concluir(id: number, status: 'concluida' | 'erro', texto: string): Promise<void> {
-  if (status === 'erro') await query(`UPDATE exec_tarefas SET status='erro', erro=$2, concluido_em=now() WHERE id=$1`, [id, texto]);
-  else await query(`UPDATE exec_tarefas SET status='concluida', resultado=$2, concluido_em=now() WHERE id=$1`, [id, texto]);
+  if (status === 'erro') await query(`UPDATE exec_tarefas SET status='erro', erro=$2, concluido_em=now() WHERE id=$1 AND status='rodando'`, [id, texto]);
+  else await query(`UPDATE exec_tarefas SET status='concluida', resultado=$2, concluido_em=now() WHERE id=$1 AND status='rodando'`, [id, texto]);
+}
+
+/** Devolve pra fila uma tarefa que falhou e ainda tem tentativas (só se ainda estiver rodando). */
+export async function devolver(id: number): Promise<void> {
+  await query(`UPDATE exec_tarefas SET status='pendente' WHERE id=$1 AND status='rodando'`, [id]);
+}
+
+/** Recuperação: tarefas presas em 'rodando' sem heartbeat há mais de N segundos (worker caiu).
+ *  Com tentativas sobrando → volta pra 'pendente'; sem → 'erro'. Idempotente: só mexe em quem está travado. */
+export async function requeueTravadas(segundos = 120): Promise<{ id: number; status: string }[]> {
+  const s = Math.max(60, segundos || 120);
+  const rows = await query<{ id: number; status: string }>(
+    `UPDATE exec_tarefas SET
+       status = CASE WHEN tentativas < max_tentativas THEN 'pendente' ELSE 'erro' END,
+       erro   = CASE WHEN tentativas < max_tentativas THEN erro ELSE 'worker caiu e as tentativas acabaram' END,
+       concluido_em = CASE WHEN tentativas < max_tentativas THEN NULL ELSE now() END
+     WHERE status='rodando' AND (heartbeat_em IS NULL OR heartbeat_em < now() - ($1 * interval '1 second'))
+     RETURNING id, status`, [s]);
+  for (const r of rows) await query(`INSERT INTO exec_logs (tarefa_id, nivel, mensagem) VALUES ($1,'aviso',$2)`,
+    [r.id, `♻️ Recuperada após queda do worker → ${r.status}`]);
+  return rows;
 }
 
 /** Worker pede aprovação pra ação crítica: gera token + validade e põe a tarefa em aguardando_aprovacao. */
