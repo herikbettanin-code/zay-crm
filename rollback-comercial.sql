@@ -17,6 +17,8 @@ DROP VIEW IF EXISTS v_operacoes_margem;
 DROP VIEW IF EXISTS equip_matches;
 
 -- Tabelas novas (triggers caem junto)
+DROP TABLE IF EXISTS notificacoes;
+DROP TABLE IF EXISTS am_pacotes;
 DROP TABLE IF EXISTS equip_operacoes;
 DROP TABLE IF EXISTS am_resultados;
 DROP TABLE IF EXISTS equip_criterios;

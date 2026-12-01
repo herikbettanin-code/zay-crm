@@ -5,6 +5,7 @@ import {
   abaixoDoMercado, demanda, oportunidadesAM, negociacoes, marketing, oportunidadeVirarTarefa,
 } from '@/lib/comercial/repo';
 import { autenticado, sair } from '@/lib/comercial/auth';
+import { listar as listarNotif } from '@/lib/comercial/notificacoes';
 
 // Painel comercial do Henrique — SÓ LEITURA + "virar tarefa".
 // Autenticação por cookie httpOnly (sem senha na URL). Inteligência por SQL (sem tokens de IA).
@@ -43,13 +44,15 @@ export default async function ComercialPage() {
   let cruz: Record<string, unknown>[] = [], comp: Record<string, unknown>[] = [], vend: Record<string, unknown>[] = [];
   let semV: Record<string, unknown>[] = [], semC: Record<string, unknown>[] = [], abaixo: Record<string, unknown>[] = [];
   let dem: Record<string, unknown>[] = [], am: Record<string, unknown>[] = [], neg: Record<string, unknown>[] = [], mkt: Record<string, unknown>[] = [];
+  let notif: Record<string, unknown>[] = [];
   try {
     const out = await Promise.all([
       resumo(), matches(), compradores(), vendedores(), compradoresSemVendedor(),
       vendedoresSemComprador(), abaixoDoMercado(), demanda(), oportunidadesAM(), negociacoes(), marketing(),
+      listarNotif({ limite: 15 }),
     ]);
     R = out[0] as typeof R;
-    [cruz, comp, vend, semV, semC, abaixo, dem, am, neg, mkt] = out.slice(1) as unknown as Record<string, unknown>[][];
+    [cruz, comp, vend, semV, semC, abaixo, dem, am, neg, mkt, notif] = out.slice(1) as unknown as Record<string, unknown>[][];
   } catch {
     erro = 'Não consegui conectar no banco. Confira o DATABASE_URL.';
   }
@@ -74,6 +77,25 @@ export default async function ComercialPage() {
         <div className="card"><div className="qtd">{R.a_confirmar}</div><div className="rot">a confirmar</div></div>
         <div className="card"><div className="qtd">{R.sem_vendedor}</div><div className="rot">compradores sem vendedor</div></div>
         <div className="card"><div className="qtd">{R.sem_comprador}</div><div className="rot">vendedores sem comprador</div></div>
+      </div>
+
+      {/* CENTRAL DE NOTIFICAÇÕES */}
+      <div className="bloco">
+        <h2>Notificações e aprovações</h2>
+        {notif.length === 0 ? <p className="vazio">Nenhuma notificação.</p> : (
+          <table>
+            <thead><tr><th>Prioridade</th><th>Categoria</th><th>Título</th><th>Status</th><th>Origem</th></tr></thead>
+            <tbody>{notif.map((n, i) => (
+              <tr key={i}>
+                <td><span className={`badge ${n.prioridade === 'urgente' || n.prioridade === 'alta' ? 'warn' : 'ok'}`}>{String(n.prioridade)}</span></td>
+                <td>{String(n.categoria)}</td>
+                <td>{String(n.titulo)}<br /><span className="muted">{String(n.mensagem ?? '').slice(0, 120)}</span></td>
+                <td>{String(n.status)}</td>
+                <td className="muted">{String(n.origem_tarefa ?? '—')}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        )}
       </div>
 
       {/* CRUZAMENTOS COMPATÍVEIS */}
