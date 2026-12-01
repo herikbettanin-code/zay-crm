@@ -5,3 +5,6 @@
 .env
 *.log
 .DS_Store
+__pycache__/
+*.pyc
+ferramentas/receber-config.json
