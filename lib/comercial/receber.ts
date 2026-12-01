@@ -42,7 +42,9 @@ function montarConfirmacao(pacoteId: string | null, arquivo: string, status: str
 }
 
 function mensagemOportunidade(op: NonNullable<ItemAM['oportunidade']>): { titulo: string; mensagem: string; prioridade: string } {
-  const eq = op.equipamento ?? {}, an = op.anuncio ?? {}, loc = op.localizacao ?? {};
+  const eq = op.equipamento ?? ({} as NonNullable<typeof op.equipamento>);
+  const an = op.anuncio ?? ({} as NonNullable<typeof op.anuncio>);
+  const loc = op.localizacao ?? ({} as NonNullable<typeof op.localizacao>);
   const medida = eq.comprimento_m != null ? `${eq.comprimento_m} m` : 'medida a confirmar';
   const preco = an.preco_pedido_brl != null ? `R$ ${Number(an.preco_pedido_brl).toLocaleString('pt-BR')}` : 'preço a confirmar';
   const tipo = (eq.tipo ?? 'equipamento').replace('_', ' ');
@@ -55,7 +57,10 @@ function mensagemOportunidade(op: NonNullable<ItemAM['oportunidade']>): { titulo
 
 // ---------- processadores por tipo ----------
 async function processarOportunidade(c: PoolClient, pacoteId: string | null, it: ItemAM): Promise<{ id?: number; novo: boolean; notif: boolean }> {
-  const op = it.oportunidade!; const eq = op.equipamento ?? {}, an = op.anuncio ?? {}, loc = op.localizacao ?? {};
+  const op = it.oportunidade!;
+  const eq = op.equipamento ?? ({} as NonNullable<typeof op.equipamento>);
+  const an = op.anuncio ?? ({} as NonNullable<typeof op.anuncio>);
+  const loc = op.localizacao ?? ({} as NonNullable<typeof op.localizacao>);
   const specs = {
     comprimento_m: eq.comprimento_m ?? null, largura_m: eq.largura_m ?? null, altura_m: eq.altura_m ?? null,
     ano: eq.ano ?? null, eixos: eq.eixos ?? null, piso: eq.piso ?? null, estado_observado: eq.estado_observado ?? null,
@@ -93,7 +98,7 @@ async function processarOportunidade(c: PoolClient, pacoteId: string | null, it:
 }
 
 async function processarNotificacao(c: PoolClient, pacoteId: string | null, it: ItemAM): Promise<boolean> {
-  const n = (it as { notificacao?: Record<string, unknown> }).notificacao ?? {};
+  const n = ((it as { notificacao?: Record<string, unknown> }).notificacao ?? {}) as Record<string, unknown>;
   const urg = String(n.urgencia ?? 'hoje');
   const prioridade = urg === 'agora' ? 'urgente' : urg === 'resumo_diario' ? 'baixa' : 'normal';
   const origemTarefa = (n.id_execucao as string) ?? pacoteId;
