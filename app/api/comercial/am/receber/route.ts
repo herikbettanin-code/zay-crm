@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { checarChave } from '@/lib/crm/auth';
+import { checarIntegracao } from '@/lib/comercial/am-auth';
 import { receberPacote } from '@/lib/comercial/receber';
 
 // Recebimento automático de um pacote do Agency Machine.
 // Recebe o JSON cru (o mesmo arquivo de am-para-zay/), valida, deduplica e cadastra.
-// Confirma 'recebido' SOMENTE após o cadastro no CRM. Protegido pela chave do CRM.
+// Confirma 'recebido' SOMENTE após o cadastro no CRM.
+// Protegido por credencial PRÓPRIA da integração (x-am-key / AM_INTEGRACAO_KEY).
 export async function POST(req: NextRequest) {
-  const bloqueio = checarChave(req);
+  const bloqueio = checarIntegracao(req);
   if (bloqueio) return bloqueio;
 
   const arquivo = req.nextUrl.searchParams.get('arquivo') ?? '';
