@@ -73,3 +73,27 @@ th.dir, td.dir { text-align: right; }
 .aviso-stale { color: #b45309; background: #fffaf0; border: 1px solid #f5d9a8; border-radius: 10px; padding: 10px 12px; font-size: 13px; }
 .tabs a { cursor: pointer; }
 .card .num { transition: color .2s ease; }
+
+/* ---- Painel comercial ---- */
+.card .rot { font-size: .72rem; color: #6b7280; text-transform: uppercase; letter-spacing: .04em; margin-top: .25rem; }
+.bloco.two { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+@media (max-width: 720px) { .bloco.two { grid-template-columns: 1fr; } }
+.lista { list-style: none; padding: 0; margin: 0; }
+.lista li { padding: .4rem 0; border-bottom: 1px solid #eef0f2; font-size: .9rem; }
+.badge { display: inline-block; padding: .12rem .5rem; border-radius: 999px; font-size: .72rem; font-weight: 600; }
+.badge.ok { background: #e7f6ec; color: #1f7a3d; }
+.badge.warn { background: #fdf3e3; color: #9a6a12; }
+.ok-txt { color: #1f7a3d; }
+.warn-txt { color: #9a6a12; font-size: .78rem; }
+.mini-form { display: flex; gap: .3rem; align-items: center; }
+.mini-form input[type=date] { font-size: .8rem; padding: .2rem .3rem; border: 1px solid #d6d9dd; border-radius: 6px; }
+.mini-form button { font-size: .8rem; padding: .25rem .6rem; border: 0; border-radius: 6px; background: #1f2937; color: #fff; cursor: pointer; }
+.mini-form button:hover { background: #111827; }
+
+/* ---- Login + sair do painel comercial ---- */
+.login { display: flex; gap: .5rem; align-items: center; margin: 1rem 0; }
+.login input { padding: .5rem .7rem; border: 1px solid #d6d9dd; border-radius: 8px; font-size: 1rem; }
+.login button { padding: .5rem 1rem; border: 0; border-radius: 8px; background: #1f2937; color: #fff; cursor: pointer; }
+.painel-topo { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.btn-sair { border: 1px solid #d6d9dd; background: #fff; color: #374151; border-radius: 8px; padding: .35rem .8rem; cursor: pointer; font-size: .85rem; }
+.btn-sair:hover { background: #f3f4f6; }

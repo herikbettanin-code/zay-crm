@@ -23,11 +23,20 @@ export function getPool(): Pool {
   return pool;
 }
 
-/** Aplica o schema uma vez por processo (cria as tabelas se não existirem). */
+/** Aplica os schemas uma vez por processo (cria as tabelas se não existirem).
+ *  Base (schema.sql) + inteligência comercial (schema-comercial.sql).
+ *  Ambos são ADITIVOS e idempotentes: só criam o que falta, nunca apagam. */
 export async function ensureSchema(): Promise<void> {
   if (schemaAplicado) return;
-  const sql = await readFile(path.join(process.cwd(), 'schema.sql'), 'utf8');
-  await getPool().query(sql);
+  const base = await readFile(path.join(process.cwd(), 'schema.sql'), 'utf8');
+  await getPool().query(base);
+  // Comercial é opcional: se o arquivo não existir, segue sem quebrar.
+  try {
+    const comercial = await readFile(path.join(process.cwd(), 'schema-comercial.sql'), 'utf8');
+    await getPool().query(comercial);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException)?.code !== 'ENOENT') throw e;
+  }
   schemaAplicado = true;
 }
 
