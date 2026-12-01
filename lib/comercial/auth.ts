@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 
 // Autenticação do painel comercial SEM expor senha na URL.
 // Login por formulário (POST) → cookie httpOnly com um token derivado do segredo
@@ -30,15 +30,19 @@ export async function autenticado(): Promise<boolean> {
   return !!c && igual(c, tokenFor(s));
 }
 
-/** Confere a senha e, se bater, grava o cookie httpOnly. Retorna se entrou. */
+/** Confere a senha e, se bater, grava o cookie httpOnly. Retorna se entrou.
+ *  O cookie só é "secure" quando a conexão é https (atrás do proxy do EasyPanel
+ *  o esquema real vem em x-forwarded-proto). Assim funciona tanto em http quanto https. */
 export async function entrar(senha: string): Promise<boolean> {
   const s = segredo();
   if (!s) return true;
   if (!igual(senha.trim(), s)) return false;
+  const proto = (await headers()).get('x-forwarded-proto') ?? '';
+  const https = proto.split(',')[0].trim() === 'https';
   (await cookies()).set(COOKIE, tokenFor(s), {
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    secure: https,
     path: '/comercial',
     maxAge: MAX_AGE,
   });
