@@ -340,3 +340,58 @@ SELECT
 FROM v_operacoes_margem
 GROUP BY COALESCE(origem_campanha,'(sem campanha)')
 ORDER BY lucro_liquido_real_total DESC NULLS LAST;
+
+-- ---------------------------------------------------------------------
+-- INTEGRAÇÃO COM O AGENCY MACHINE (recebimento automático de pacotes).
+-- am_pacotes: um registro por pacote JSON lido do AM. Controle de
+-- duplicidade por `id` do pacote E por `sha256` do conteúdo. A confirmação
+-- definitiva ('recebido') só é gravada após o cadastro no CRM dar certo.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS am_pacotes (
+  id            TEXT PRIMARY KEY,               -- id do pacote (ex.: am-20261201-0001)
+  sha256        TEXT NOT NULL,                  -- hash do arquivo (dedup por conteúdo)
+  tipo          TEXT,                           -- oportunidades | demanda | status | ...
+  origem        TEXT,                           -- agency-machine | zay
+  status        TEXT NOT NULL,                  -- recebido | rejeitado | duplicado
+  itens         INT NOT NULL DEFAULT 0,
+  ids_crm       JSONB NOT NULL DEFAULT '[]',    -- ids de equip_itens cadastrados
+  erros         JSONB NOT NULL DEFAULT '[]',    -- quando rejeitado
+  arquivo       TEXT,                           -- nome do arquivo de origem
+  recebido_em   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_am_pacotes_sha ON am_pacotes (sha256);
+CREATE INDEX IF NOT EXISTS idx_am_pacotes_status ON am_pacotes (status, recebido_em);
+
+-- ---------------------------------------------------------------------
+-- NOTIFICAÇÕES / APROVAÇÕES (base da central; entrega pelo WhatsApp depois).
+-- Cada notificação tem histórico, status, prioridade e a tarefa de origem.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS notificacoes (
+  id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  categoria       TEXT NOT NULL,                -- oportunidade | tarefa_concluida | criativo_para_aprovacao | resultado_campanha | problema_operacional
+  prioridade      TEXT NOT NULL DEFAULT 'normal', -- urgente | alta | normal | baixa
+  urgencia        TEXT,                         -- agora | hoje | resumo_diario (do contrato)
+  titulo          TEXT NOT NULL,
+  mensagem        TEXT NOT NULL,                -- texto pronto pro WhatsApp (sem markdown)
+  status          TEXT NOT NULL DEFAULT 'nova', -- nova | enviada | lida | respondida | arquivada
+  requer_resposta BOOLEAN NOT NULL DEFAULT FALSE,
+  opcoes_resposta JSONB NOT NULL DEFAULT '[]',
+  anexos          JSONB NOT NULL DEFAULT '[]',
+  origem_tarefa   TEXT,                         -- id da tarefa/pacote que originou (rastreio)
+  referente_a     TEXT,                         -- id do item/oportunidade de origem
+  canal           TEXT NOT NULL DEFAULT 'whatsapp',
+  resposta        JSONB,                        -- {opcao, comentario, em}
+  historico       JSONB NOT NULL DEFAULT '[]',  -- [{em, por, acao, detalhe}]
+  negocio_id      BIGINT REFERENCES negocios(id) ON DELETE SET NULL,
+  equip_item_id   BIGINT REFERENCES equip_itens(id) ON DELETE SET NULL,
+  criado_em       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  atualizado_em   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  enviada_em      TIMESTAMPTZ,
+  respondida_em   TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_notif_status ON notificacoes (status, prioridade, criado_em DESC);
+CREATE INDEX IF NOT EXISTS idx_notif_categoria ON notificacoes (categoria, criado_em DESC);
+
+DROP TRIGGER IF EXISTS trg_notificacoes_upd ON notificacoes;
+CREATE TRIGGER trg_notificacoes_upd BEFORE UPDATE ON notificacoes
+  FOR EACH ROW EXECUTE FUNCTION set_atualizado_em();
