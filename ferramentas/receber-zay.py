@@ -43,6 +43,17 @@ def ja_lidos(log):
 def agora():
     return time.strftime("%Y-%m-%dT%H:%M:%S-03:00", time.localtime())
 
+def _parse(code, body):
+    try:
+        return code, json.loads(body)
+    except Exception:
+        dica = ""
+        if code in (404, 405):
+            dica = " — endpoint não encontrado (o deploy do recebimento já está no ar?)"
+        elif code in (502, 503, 504):
+            dica = " — servidor reiniciando (deploy em andamento?); tente em 1 min"
+        return code, {"status": "erro", "erro": f"HTTP {code}, resposta não-JSON{dica}", "corpo": (body or "")[:200]}
+
 def enviar(url, chave, nome, raw):
     req = urllib.request.Request(
         f"{url}/api/comercial/am/receber?arquivo=am-para-zay/{nome}",
@@ -50,9 +61,11 @@ def enviar(url, chave, nome, raw):
         headers={"Content-Type": "application/json", "x-am-key": chave})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
-            return r.status, json.loads(r.read().decode("utf-8"))
+            return _parse(r.status, r.read().decode("utf-8", "replace"))
     except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read().decode("utf-8"))
+        return _parse(e.code, e.read().decode("utf-8", "replace"))
+    except Exception as e:
+        return 0, {"status": "erro", "erro": f"não consegui falar com o CRM: {e}"}
 
 def main():
     url, chave, raiz = config()
@@ -74,7 +87,9 @@ def main():
             print(f"- {p.name}: já lido, pulo."); continue
         status, resp = enviar(url, chave, p.name, raw)
         st = resp.get("status", "erro")
-        print(f"- {p.name}: {st.upper()}  (itens novos: {resp.get('itens_novos', '-')}, cruzamentos: {len(resp.get('cruzamentos', []))})")
+        print(f"- {p.name}: {st.upper()} [HTTP {status}]  (itens novos: {resp.get('itens_novos', '-')}, cruzamentos: {len(resp.get('cruzamentos', []))})")
+        if resp.get("erro"):
+            print("    ", resp["erro"])
         for e in resp.get("erros", [])[:10]:
             print("    erro:", e)
         if st in ("recebido", "duplicado", "rejeitado") and resp.get("confirmacao"):
