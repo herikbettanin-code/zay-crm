@@ -1,15 +1,14 @@
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import {
   resumo, matches, compradores, vendedores, compradoresSemVendedor, vendedoresSemComprador,
   abaixoDoMercado, demanda, oportunidadesAM, negociacoes, marketing, oportunidadeVirarTarefa,
 } from '@/lib/comercial/repo';
+import { autenticado, sair } from '@/lib/comercial/auth';
 
-// Painel comercial do Henrique — SÓ LEITURA + "virar tarefa". Protegido por senha no link (?k=...).
-// Toda a inteligência vem de SQL (sem tokens de IA). Dados sempre frescos.
+// Painel comercial do Henrique — SÓ LEITURA + "virar tarefa".
+// Autenticação por cookie httpOnly (sem senha na URL). Inteligência por SQL (sem tokens de IA).
 export const dynamic = 'force-dynamic';
-
-type SP = { [k: string]: string | string[] | undefined };
-const umValor = (v: string | string[] | undefined): string => (Array.isArray(v) ? v[0] ?? '' : v ?? '');
 
 function brl(v: string | number | null | undefined) {
   if (v === null || v === undefined || v === '') return '—';
@@ -20,9 +19,7 @@ const m = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : `
 // ---- Server Action: transforma a oportunidade em tarefa comercial ----
 async function criarTarefa(formData: FormData) {
   'use server';
-  const k = String(formData.get('k') ?? '');
-  const segredo = process.env.AUTONOMIA_SECRET?.trim();
-  if (segredo && k !== segredo) return; // sem senha válida, não faz nada
+  if (!(await autenticado())) return; // só com sessão válida
   const descricao = String(formData.get('descricao') ?? '').trim();
   if (!descricao) return;
   const empresaId = Number(formData.get('empresa_id')) || undefined;
@@ -31,18 +28,15 @@ async function criarTarefa(formData: FormData) {
   revalidatePath('/comercial');
 }
 
-export default async function ComercialPage({ searchParams }: { searchParams: Promise<SP> }) {
-  const sp = await searchParams;
-  const k = umValor(sp.k);
-  const segredo = process.env.AUTONOMIA_SECRET?.trim();
-  if (segredo && k !== segredo) {
-    return (
-      <>
-        <h1>Painel comercial</h1>
-        <p className="erro">Acesso restrito. Abra o painel pelo seu link com a senha.</p>
-      </>
-    );
-  }
+// ---- Server Action: sair (limpa o cookie) ----
+async function logout() {
+  'use server';
+  await sair();
+  redirect('/comercial/entrar');
+}
+
+export default async function ComercialPage() {
+  if (!(await autenticado())) redirect('/comercial/entrar');
 
   let erro = '';
   let R = { qualificadas: 0, a_confirmar: 0, sem_vendedor: 0, sem_comprador: 0 };
@@ -69,7 +63,10 @@ export default async function ComercialPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <h1>Painel comercial — Henrique</h1>
+      <div className="painel-topo">
+        <h1>Painel comercial — Henrique</h1>
+        <form action={logout}><button type="submit" className="btn-sair">Sair</button></form>
+      </div>
       <p className="sub">Oportunidades de compra e venda (baús sider e alumínio ≤ 11 m). Atualiza sozinho.</p>
 
       <div className="cards">
@@ -97,7 +94,6 @@ export default async function ComercialPage({ searchParams }: { searchParams: Pr
                   <td><span className="muted">{String(r.justificativa ?? '')}</span>{r.faltando ? <><br /><span className="warn-txt">falta: {String(r.faltando)}</span></> : null}</td>
                   <td>
                     <form action={criarTarefa} className="mini-form">
-                      <input type="hidden" name="k" value={k} />
                       <input type="hidden" name="empresa_id" value={String(r.comprador_empresa_id ?? '')} />
                       <input type="hidden" name="descricao" value={`Casar ${String(r.comprador_nome ?? 'comprador')} × ${String(r.vendedor_nome ?? 'vendedor')} — ${String(r.categoria)} ${m(r.comp_v)}. ${String(r.proxima_acao ?? '')}`} />
                       <input type="date" name="prazo" />

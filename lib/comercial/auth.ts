@@ -1,0 +1,50 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { cookies } from 'next/headers';
+
+// Autenticação do painel comercial SEM expor senha na URL.
+// Login por formulário (POST) → cookie httpOnly com um token derivado do segredo
+// (o cookie NÃO guarda a senha em si). O painel só lê o cookie.
+
+const COOKIE = 'zay_comercial';
+const MAX_AGE = 60 * 60 * 8; // 8 horas
+
+function segredo(): string | null {
+  return process.env.AUTONOMIA_SECRET?.trim() || null;
+}
+
+// token = HMAC-SHA256(rótulo fixo, segredo) em hex. Não revela o segredo.
+function tokenFor(s: string): string {
+  return createHmac('sha256', s).update('painel-comercial-v1').digest('hex');
+}
+
+function igual(a: string, b: string): boolean {
+  const ba = Buffer.from(a), bb = Buffer.from(b);
+  return ba.length === bb.length && timingSafeEqual(ba, bb);
+}
+
+/** True se o cookie de sessão do painel for válido. Em dev sem segredo definido, libera. */
+export async function autenticado(): Promise<boolean> {
+  const s = segredo();
+  if (!s) return true; // dev local sem senha configurada
+  const c = (await cookies()).get(COOKIE)?.value;
+  return !!c && igual(c, tokenFor(s));
+}
+
+/** Confere a senha e, se bater, grava o cookie httpOnly. Retorna se entrou. */
+export async function entrar(senha: string): Promise<boolean> {
+  const s = segredo();
+  if (!s) return true;
+  if (!igual(senha.trim(), s)) return false;
+  (await cookies()).set(COOKIE, tokenFor(s), {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/comercial',
+    maxAge: MAX_AGE,
+  });
+  return true;
+}
+
+export async function sair(): Promise<void> {
+  (await cookies()).delete({ name: COOKIE, path: '/comercial' });
+}
