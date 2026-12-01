@@ -26,11 +26,11 @@ Guarde o arquivo. Sem backup confirmado, não siga.
 ## 3. Deploy
 1. `git push` do branch `feat/comercial` (ou merge na main).
 2. EasyPanel → serviço **crm-web** → **Deploy** (rebuild do Docker, que roda `npm run build`).
-3. Abrir `/comercial?k=SUA_SENHA` e conferir o painel.
+3. Abrir `/comercial` → tela de login → digitar a senha (`AUTONOMIA_SECRET`). A senha vai por POST, **nunca na URL**; um cookie httpOnly mantém a sessão por 8h.
 
 ## 4. Teste de regressão (rápido, em produção, só leitura)
 - Abrir `/` (funil) — deve continuar igual.
-- Abrir `/comercial?k=...` — painel carrega (listas vazias no começo, normal).
+- Abrir `/comercial` → login → painel carrega (listas vazias no começo, normal).
 - Nenhuma tabela antiga foi alterada (confira no Postgres se quiser:
   `\d empresas`, `\d negocios` seguem iguais).
 
