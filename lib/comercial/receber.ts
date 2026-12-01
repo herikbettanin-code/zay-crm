@@ -126,7 +126,7 @@ async function registrarItemGenerico(c: PoolClient, pacoteId: string | null, tip
 
 export async function receberPacote(rawBody: string, arquivo = ''): Promise<ResultadoRecebimento> {
   const sha = createHash('sha256').update(rawBody, 'utf8').digest('hex');
-  const base = (status: ResultadoRecebimento['status'], pacoteId: string | null, tipo: string | null, erros: string[]): ResultadoRecebimento => ({
+  const base = (status: ResultadoRecebimento['status'], pacoteId: string | null, tipo: string | null, erros: string[] = []): ResultadoRecebimento => ({
     status, pacote_id: pacoteId, tipo, sha256: sha, erros, ids_crm: [], itens: 0, itens_novos: 0, notificacoes: 0, cruzamentos: [],
     confirmacao: montarConfirmacao(pacoteId, arquivo, status, erros, sha),
   });
