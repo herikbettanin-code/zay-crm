@@ -95,7 +95,7 @@ def main():
         if st in ("recebido", "duplicado", "rejeitado") and resp.get("confirmacao"):
             # grava a confirmação (vinda do CRM) em zay-para-am/
             hhmmss = time.strftime("%H%M%S")
-            cnome = f"{time.strftime('%Y-%m-%d')}-zay-confirmacao-{hhmmss}.json"
+            cnome = f"{time.strftime('%Y-%m-%d')}-zay-confirmacao-{(pid or 'sem-id')}-{hhmmss}.json"
             tmp = SAIDA / (cnome + ".tmp")
             tmp.write_text(json.dumps(resp["confirmacao"], ensure_ascii=False, indent=2), encoding="utf-8")
             tmp.replace(SAIDA / cnome)   # renomeia só quando completo (regra do contrato)
