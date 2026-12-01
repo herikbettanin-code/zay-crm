@@ -73,6 +73,15 @@ export function validarPacote(p: PacoteAM): string[] {
       if (!op.localizacao) e.push(`${pre}.oportunidade.localizacao: obrigatório`);
       if (op.prioridade != null && (op.prioridade < 1 || op.prioridade > 5)) e.push(`${pre}.oportunidade.prioridade: fora de 1..5`);
     }
+    if (it.tipo_item === 'notificacao') {
+      const n = (it as { notificacao?: { titulo?: string; mensagem?: string } }).notificacao;
+      if (!n?.titulo) e.push(`${pre}.notificacao.titulo: obrigatório`);
+      if (!n?.mensagem) e.push(`${pre}.notificacao.mensagem: obrigatório`);
+    }
+    if (it.tipo_item === 'campanha') {
+      const c = (it as { campanha?: { nome?: string } }).campanha;
+      if (!c?.nome) e.push(`${pre}.campanha.nome: obrigatório`);
+    }
   });
   return e;
 }
