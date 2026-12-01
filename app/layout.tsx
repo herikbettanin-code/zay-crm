@@ -14,6 +14,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <span className="marca">Truckfort</span>
           <nav>
             <a href="/">Funil</a>
+            <a href="/comercial">Comercial</a>
           </nav>
         </header>
         <main className="conteudo">{children}</main>
