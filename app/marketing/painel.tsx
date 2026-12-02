@@ -19,7 +19,7 @@ function hora(iso?: string): string {
   try { return new Date(iso).toLocaleTimeString('pt-BR'); } catch { return '—'; }
 }
 
-export default function Painel({ k }: { k: string }) {
+export default function Painel() {
   const [periodo, setPeriodo] = useState<'7' | '30'>('7');
   const [d, setD] = useState<Dados | null>(null);
   const [erro, setErro] = useState('');
@@ -32,7 +32,7 @@ export default function Painel({ k }: { k: string }) {
   const buscar = useCallback(async () => {
     setCarregando(true);
     try {
-      const r = await fetch(`/api/marketing/dados?k=${encodeURIComponent(k)}&periodo=${periodoRef.current}`, { cache: 'no-store' });
+      const r = await fetch(`/api/marketing/dados?periodo=${periodoRef.current}`, { cache: 'no-store' });
       const j = (await r.json()) as Dados;
       if (j.ok === false) setErro(j.erro || 'falha');
       else { setD(j); setErro(''); setUltimoOkEm(new Date().toISOString()); }
@@ -42,7 +42,7 @@ export default function Painel({ k }: { k: string }) {
       setCarregando(false);
       setRestante(INTERVALO_S);
     }
-  }, [k]);
+  }, []);
 
   // primeira carga + troca de período
   useEffect(() => { buscar(); }, [buscar, periodo]);

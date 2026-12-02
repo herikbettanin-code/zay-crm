@@ -6,10 +6,12 @@ import { cookies, headers } from 'next/headers';
 // (o cookie NÃO guarda a senha em si). O painel só lê o cookie.
 
 const COOKIE = 'zay_comercial';
-const MAX_AGE = 60 * 60 * 8; // 8 horas
+const MAX_AGE = 60 * 60 * 24 * 30; // 30 dias (sessão persistente)
 
+// Senha do site: usa CRM_SENHA se existir (dedicada ao login, pode ser trocada à vontade),
+// senão cai na AUTONOMIA_SECRET (compatibilidade). NUNCA altera a chave de integração.
 function segredo(): string | null {
-  return process.env.AUTONOMIA_SECRET?.trim() || null;
+  return process.env.CRM_SENHA?.trim() || process.env.AUTONOMIA_SECRET?.trim() || null;
 }
 
 // token = HMAC-SHA256(rótulo fixo, segredo) em hex. Não revela o segredo.
@@ -43,12 +45,12 @@ export async function entrar(senha: string): Promise<boolean> {
     httpOnly: true,
     sameSite: 'lax',
     secure: https,
-    path: '/comercial',
+    path: '/', // vale no site inteiro (funil, comercial, marketing e demais páginas)
     maxAge: MAX_AGE,
   });
   return true;
 }
 
 export async function sair(): Promise<void> {
-  (await cookies()).delete({ name: COOKIE, path: '/comercial' });
+  (await cookies()).delete({ name: COOKIE, path: '/' });
 }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { resumoConta, campanhasDesempenho, metaConfigurada, type CampanhaInsight } from '@/lib/marketing/meta';
+import { autenticado } from '@/lib/comercial/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,14 +13,15 @@ interface Dados {
 let cache: { ts: number; periodo: string; dados: Dados } | null = null;
 const TTL_MS = 25_000;
 
-function autorizado(req: NextRequest): boolean {
+// Aceita o segredo (cron: ?k= ou header) OU o cookie de sessão do site (navegador logado).
+async function autorizado(req: NextRequest): Promise<boolean> {
   const seg = process.env.AUTONOMIA_SECRET?.trim();
-  if (!seg) return true;
-  return req.nextUrl.searchParams.get('k') === seg || req.headers.get('x-autonomia-key') === seg;
+  if (seg && (req.nextUrl.searchParams.get('k') === seg || req.headers.get('x-autonomia-key') === seg)) return true;
+  return autenticado();
 }
 
 export async function GET(req: NextRequest) {
-  if (!autorizado(req)) return NextResponse.json({ ok: false, erro: 'não autorizado' }, { status: 401 });
+  if (!(await autorizado(req))) return NextResponse.json({ ok: false, erro: 'não autorizado' }, { status: 401 });
   if (!metaConfigurada()) return NextResponse.json({ ok: false, erro: 'Meta Ads ainda não configurado no servidor' });
 
   const periodo = req.nextUrl.searchParams.get('periodo') === '30' ? '30' : '7';
