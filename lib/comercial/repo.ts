@@ -108,12 +108,25 @@ export async function demanda() {
      FROM v_demanda_recomendacao`);
 }
 
-// --------- Oportunidades vindas do Agency Machine ---------
+// --------- Oportunidades vindas do Agency Machine (com fonte/link/preço/estimativa) ---------
+// Diferencia FATO (preço anunciado, verificado na plataforma) de ESTIMATIVA (revenda/margem = hipótese),
+// e DISPONÍVEL (anúncio ativo) de ENCERRADA (anúncio removido). Disponíveis primeiro.
 export async function oportunidadesAM() {
   return query(
-    `SELECT id, categoria, hipotese, origem, conteudo, criado_em
+    `SELECT id, categoria, origem, criado_em,
+            conteudo->'anuncio'->>'plataforma'       AS fonte,
+            conteudo->'anuncio'->>'url'              AS link,
+            conteudo->'anuncio'->>'consultado_em'    AS verificado_em,
+            COALESCE(conteudo->'anuncio'->>'status','ativo') AS anuncio_status,
+            conteudo->'anuncio'->>'preco_pedido_brl' AS preco,
+            conteudo->'estimativa'->>'revenda_min_brl'      AS revenda_min,
+            conteudo->'estimativa'->>'revenda_max_brl'      AS revenda_max,
+            conteudo->'estimativa'->>'margem_bruta_min_brl' AS margem_min,
+            conteudo->'estimativa'->>'margem_bruta_max_brl' AS margem_max,
+            COALESCE(conteudo->'estimativa'->>'natureza','hipotese') AS natureza
      FROM am_resultados WHERE tipo='oportunidade'
-     ORDER BY criado_em DESC LIMIT 20`);
+     ORDER BY (COALESCE(conteudo->'anuncio'->>'status','ativo')='ativo') DESC, criado_em DESC
+     LIMIT 30`);
 }
 
 // --------- Negociações em andamento (margem estimada × realizada) ---------

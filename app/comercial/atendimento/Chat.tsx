@@ -32,6 +32,7 @@ export default function Chat() {
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
   const fimRef = useRef<HTMLDivElement | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
 
   const carregarLista = useCallback(async () => {
     try {
@@ -73,6 +74,24 @@ export default function Chat() {
     const ok = await acao({ acao: 'enviar', negocio_id: sel, texto: texto.trim() });
     setEnviando(false);
     if (ok) { setTexto(''); carregarConversa(sel); carregarLista(); }
+  }
+
+  async function enviarFoto(file: File) {
+    if (!sel || enviando) return;
+    setEnviando(true);
+    try {
+      const dataUrl = await new Promise<string>((res, rej) => {
+        const r = new FileReader();
+        r.onload = () => res(String(r.result));
+        r.onerror = () => rej(new Error('leitura'));
+        r.readAsDataURL(file);
+      });
+      const base64 = dataUrl.split(',')[1] ?? '';
+      const ok = await acao({ acao: 'enviar_foto', negocio_id: sel, base64, mime: file.type || 'image/jpeg', texto: texto.trim() });
+      if (ok) { setTexto(''); carregarConversa(sel); carregarLista(); }
+    } finally {
+      setEnviando(false);
+    }
   }
 
   return (
@@ -124,6 +143,9 @@ export default function Chat() {
 
             {erro ? <div className="at-erro">{erro}</div> : null}
             <footer className="at-composer">
+              <input ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }}
+                onChange={(e) => { const f = e.target.files?.[0]; if (f) enviarFoto(f); e.currentTarget.value = ''; }} />
+              <button type="button" className="at-foto-btn" title="Enviar foto" onClick={() => fileRef.current?.click()} disabled={enviando}>📷</button>
               <input value={texto} onChange={(e) => setTexto(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') enviar(); }}
                 placeholder={conv.atendimento === 'vendedor' ? 'Escreva como vendedor…' : 'Enviar assume o atendimento…'} />
               <button onClick={enviar} disabled={enviando || !texto.trim()}>{enviando ? '...' : 'Enviar'}</button>
