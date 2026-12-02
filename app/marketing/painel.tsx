@@ -31,7 +31,7 @@ function hora(iso?: string): string {
   try { return new Date(iso).toLocaleTimeString('pt-BR'); } catch { return '—'; }
 }
 
-export default function Painel({ k }: { k: string }) {
+export default function Painel() {
   // filtro aplicado (o personalizado só vale depois de clicar em "aplicar")
   const [filtro, setFiltro] = useState<FiltroPeriodo>({ periodo: '7' });
   const [aba, setAba] = useState<CodPeriodo>('7');
@@ -50,7 +50,7 @@ export default function Painel({ k }: { k: string }) {
     try {
       const f = filtroRef.current;
       const extra = f.periodo === 'custom' ? `&de=${f.de}&ate=${f.ate}` : '';
-      const r = await fetch(`/api/marketing/dados?k=${encodeURIComponent(k)}&periodo=${f.periodo}${extra}`, { cache: 'no-store' });
+      const r = await fetch(`/api/marketing/dados?periodo=${f.periodo}${extra}`, { cache: 'no-store' });
       const j = (await r.json()) as Dados;
       if (j.ok === false) setErro(j.erro || 'falha');
       else { setD(j); setErro(''); setUltimoOkEm(new Date().toISOString()); }
@@ -60,7 +60,7 @@ export default function Painel({ k }: { k: string }) {
       setCarregando(false);
       setRestante(INTERVALO_S);
     }
-  }, [k]);
+  }, []);
 
   // primeira carga + troca de período
   useEffect(() => { buscar(); }, [buscar, filtro]);
@@ -150,7 +150,7 @@ export default function Painel({ k }: { k: string }) {
         <p className="muted nota">🔴 em vermelho = gastando sem gerar lead. Atualiza sozinho a cada {INTERVALO_S}s.</p>
       </div>
 
-      <ArvoreAnuncios k={k} filtro={filtro} />
+      <ArvoreAnuncios filtro={filtro} />
     </>
   );
 }

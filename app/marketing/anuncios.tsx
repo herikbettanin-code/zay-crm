@@ -146,7 +146,7 @@ function LinhaConj({ s, aberto, alternar, soAM }: { s: LinhaConjunto; aberto: bo
   );
 }
 
-export default function ArvoreAnuncios({ k, filtro }: { k: string; filtro: FiltroPeriodo }) {
+export default function ArvoreAnuncios({ filtro }: { filtro: FiltroPeriodo }) {
   const [d, setD] = useState<Resposta | null>(null);
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(false);
@@ -157,11 +157,11 @@ export default function ArvoreAnuncios({ k, filtro }: { k: string; filtro: Filtr
   const iniciou = useRef(false);
 
   const qs = useMemo(() => {
-    const p = new URLSearchParams({ k, periodo: filtro.periodo });
+    const p = new URLSearchParams({ periodo: filtro.periodo });
     if (filtro.periodo === 'custom') { p.set('de', filtro.de ?? ''); p.set('ate', filtro.ate ?? ''); }
     if (pausados) p.set('pausados', '1');
     return p.toString();
-  }, [k, filtro.periodo, filtro.de, filtro.ate, pausados]);
+  }, [filtro.periodo, filtro.de, filtro.ate, pausados]);
 
   const buscar = useCallback(async (forcar = false) => {
     setCarregando(true);

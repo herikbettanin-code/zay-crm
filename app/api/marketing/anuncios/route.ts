@@ -3,6 +3,7 @@ import { listarAnuncios, insightsPorAnuncio, metaConfigurada, type AnuncioMeta, 
 import { montarArvore, compararGeral, inicioTesteAM, CRITERIO_TESTE } from '@/lib/marketing/anuncios';
 import { lerPeriodo } from '@/lib/marketing/periodo';
 import { CacheTTL } from '@/lib/marketing/cache';
+import { autenticado } from '@/lib/comercial/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,14 +22,15 @@ const cacheEstrutura = new CacheTTL<{ anuncios: AnuncioMeta[]; truncado: boolean
 const cacheNumeros = new CacheTTL<{ linhas: InsightAnuncio[]; truncado: boolean }>(30);
 let ultimoForcar = 0;
 
-function autorizado(req: NextRequest): boolean {
+// Aceita o segredo (cron: ?k= ou header) OU o cookie de sessão do site (navegador logado).
+async function autorizado(req: NextRequest): Promise<boolean> {
   const seg = process.env.AUTONOMIA_SECRET?.trim();
-  if (!seg) return true;
-  return req.nextUrl.searchParams.get('k') === seg || req.headers.get('x-autonomia-key') === seg;
+  if (seg && (req.nextUrl.searchParams.get('k') === seg || req.headers.get('x-autonomia-key') === seg)) return true;
+  return autenticado();
 }
 
 export async function GET(req: NextRequest) {
-  if (!autorizado(req)) return NextResponse.json({ ok: false, erro: 'não autorizado' }, { status: 401 });
+  if (!(await autorizado(req))) return NextResponse.json({ ok: false, erro: 'não autorizado' }, { status: 401 });
   if (!metaConfigurada()) return NextResponse.json({ ok: false, erro: 'Meta Ads ainda não configurado no servidor' });
 
   const sp = req.nextUrl.searchParams;

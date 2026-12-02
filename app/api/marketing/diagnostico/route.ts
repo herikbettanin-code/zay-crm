@@ -1,15 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { probarCamposConta, metaConfigurada } from '@/lib/marketing/meta';
+import { autenticado } from '@/lib/comercial/auth';
 
 export const dynamic = 'force-dynamic';
 
 // Diagnóstico financeiro da conta de anúncios — SÓ LEITURA, SEM IA.
 // Testa cada campo separadamente: mostra o valor quando a Meta libera e
 // o motivo quando ela bloqueia. Serve pra achar o campo do "saldo disponível".
-function autorizado(req: NextRequest): boolean {
+// Aceita o segredo (cron) OU o cookie de sessão do site (navegador logado).
+async function autorizado(req: NextRequest): Promise<boolean> {
   const seg = process.env.AUTONOMIA_SECRET?.trim();
-  if (!seg) return true;
-  return req.nextUrl.searchParams.get('k') === seg || req.headers.get('x-autonomia-key') === seg;
+  if (seg && (req.nextUrl.searchParams.get('k') === seg || req.headers.get('x-autonomia-key') === seg)) return true;
+  return autenticado();
 }
 
 const CAMPOS = [
@@ -28,7 +30,7 @@ const emReais = (v: unknown): number | null =>
   v == null || v === '' || typeof v === 'object' ? null : Number(v) / 100;
 
 export async function GET(req: NextRequest) {
-  if (!autorizado(req)) return NextResponse.json({ ok: false, erro: 'não autorizado' }, { status: 401 });
+  if (!(await autorizado(req))) return NextResponse.json({ ok: false, erro: 'não autorizado' }, { status: 401 });
   if (!metaConfigurada()) return NextResponse.json({ ok: false, erro: 'Meta Ads ainda não configurado no servidor' });
 
   try {
