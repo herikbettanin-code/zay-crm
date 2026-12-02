@@ -8,6 +8,7 @@ export interface WaMessageContent {
   imageMessage?: { caption?: string };
   videoMessage?: { caption?: string };
   documentMessage?: { caption?: string };
+  audioMessage?: Record<string, unknown>;
 }
 export interface WaData {
   key?: WaKey;
@@ -21,6 +22,8 @@ export interface WaWebhookBody {
   data?: WaData | WaData[];
 }
 
+export type TipoMidia = 'imagem' | 'video' | 'documento' | 'audio' | null;
+
 export interface EventoWa {
   instancia: string;
   remoteJid: string;
@@ -30,6 +33,17 @@ export interface EventoWa {
   pushName: string;
   texto: string;
   ehGrupo: boolean;
+  temMidia: boolean;
+  tipoMidia: TipoMidia;
+}
+
+function tipoMidiaDe(message: WaMessageContent | undefined): TipoMidia {
+  if (!message) return null;
+  if (message.imageMessage) return 'imagem';
+  if (message.videoMessage) return 'video';
+  if (message.documentMessage) return 'documento';
+  if (message.audioMessage) return 'audio';
+  return null;
 }
 
 function textoDaMensagem(message: WaMessageContent | undefined): string {
@@ -49,6 +63,7 @@ export function parseEventoWa(body: WaWebhookBody | null | undefined): EventoWa 
   if (!key?.remoteJid) return null;
   const remoteJid = key.remoteJid;
   const numero = remoteJid.split('@')[0].replace(/\D/g, '');
+  const tipoMidia = tipoMidiaDe(data?.message);
   return {
     instancia: body.instance ?? data?.instance ?? '',
     remoteJid,
@@ -58,5 +73,7 @@ export function parseEventoWa(body: WaWebhookBody | null | undefined): EventoWa 
     pushName: data?.pushName ?? '',
     texto: textoDaMensagem(data?.message).trim(),
     ehGrupo: remoteJid.endsWith('@g.us'),
+    temMidia: tipoMidia !== null,
+    tipoMidia,
   };
 }

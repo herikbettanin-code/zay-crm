@@ -212,10 +212,25 @@ export default async function ComercialPage() {
       {/* AGENCY MACHINE + MARKETING */}
       <div className="bloco">
         <h2>Oportunidades do Agency Machine</h2>
+        <p className="nota">Preço anunciado = <b>fato</b> (verificado na plataforma). Revenda e margem = <b>estimativa</b> (hipótese). Anúncio fora do ar sai dos disponíveis.</p>
         {am.length === 0 ? <p className="vazio">Nenhuma importada ainda.</p> : (
           <table>
-            <thead><tr><th>#</th><th>Categoria</th><th>Hipótese</th><th>Origem</th></tr></thead>
-            <tbody>{am.map((r, i) => <tr key={i}><td>{String(r.id)}</td><td>{String(r.categoria ?? '—')}</td><td className="muted">{String(r.hipotese ?? '')}</td><td>{String(r.origem ?? '—')}</td></tr>)}</tbody>
+            <thead><tr><th>Categoria</th><th>Situação</th><th>Fonte</th><th>Preço anunciado</th><th>Revenda (est.)</th><th>Margem (est.)</th><th>Verificado</th><th>Anúncio</th></tr></thead>
+            <tbody>{am.map((r, i) => {
+              const ativo = String(r.anuncio_status) === 'ativo';
+              return (
+                <tr key={i}>
+                  <td>{String(r.categoria ?? '—')}</td>
+                  <td>{ativo ? <span className="badge ok">disponível</span> : <span className="badge warn">encerrada</span>}</td>
+                  <td>{String(r.fonte ?? '—')}</td>
+                  <td><b>{brl(r.preco as number)}</b></td>
+                  <td>{brl(r.revenda_min as number)}–{brl(r.revenda_max as number)} <span className="muted">(hipótese)</span></td>
+                  <td>{brl(r.margem_min as number)}–{brl(r.margem_max as number)}</td>
+                  <td className="muted">{String(r.verificado_em ?? '—')}</td>
+                  <td>{r.link ? <a href={String(r.link)} target="_blank" rel="noreferrer">abrir</a> : '—'}</td>
+                </tr>
+              );
+            })}</tbody>
           </table>
         )}
       </div>

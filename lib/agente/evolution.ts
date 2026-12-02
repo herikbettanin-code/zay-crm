@@ -41,3 +41,16 @@ export async function enviarTexto(numero: string, texto: string): Promise<{ stat
   const data = r.data as { key?: { id?: string } } | null;
   return { status: r.status, messageId: data?.key?.id };
 }
+
+/** Envia uma mídia (foto por padrão) pelo WhatsApp comercial, em base64. Devolve o ID da mensagem. */
+export async function enviarMidia(
+  numero: string, base64: string, fileName: string, legenda?: string, mediatype: 'image' | 'video' | 'document' = 'image',
+): Promise<{ status: number; messageId?: string }> {
+  const { instance } = evoConfig();
+  const n = (numero ?? '').replace(/\D/g, '');
+  const r = await evo('POST', `/message/sendMedia/${instance}`, {
+    number: n, mediatype, media: base64, fileName, caption: legenda || undefined,
+  });
+  const data = r.data as { key?: { id?: string } } | null;
+  return { status: r.status, messageId: data?.key?.id };
+}
