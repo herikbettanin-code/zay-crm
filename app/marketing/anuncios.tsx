@@ -20,10 +20,18 @@ const INTERVALO_MS = 5 * 60_000;
 const brl = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 const int = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleString('pt-BR'));
 const pct = (n: number | null | undefined) => (n == null ? '—' : `${n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`);
-const hora = (iso?: string) => { try { return iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '—'; } catch { return '—'; } };
-const dataHora = (iso: string | null) => {
+const dataHora = (iso: string | null | undefined) => {
   if (!iso) return '—';
   try { return new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch { return '—'; }
+};
+
+// Anúncio criado hoje (fuso de SP)? Serve para avisar que os números novos só estão na aba "Hoje".
+const ehHoje = (iso: string | null) => {
+  if (!iso) return false;
+  try {
+    const dia = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(d);
+    return dia(new Date(iso)) === dia(new Date());
+  } catch { return false; }
 };
 
 const STATUS: Record<StatusSimples, { txt: string; cls: string }> = {
@@ -110,7 +118,9 @@ function LinhaAd({ a }: { a: LinhaAnuncio }) {
               <Status s={a.status} motivo={a.motivo} meta={a.statusMeta} />
               <span>publicado {dataHora(a.publicadoEm)}</span>
               {a.whatsapp && <span>WhatsApp {a.whatsapp}</span>}
-              {a.semEntrega && <span className="muted">sem entrega no período</span>}
+              {a.semEntrega && (ehHoje(a.publicadoEm)
+                ? <span className="muted" title="Criado hoje. A Meta mostra os números deste anúncio na aba “Hoje”; o período de vários dias (7/30) consolida em algumas horas.">criado hoje · ver na aba “Hoje”</span>
+                : <span className="muted">sem entrega no período</span>)}
             </div>
             {a.motivo && <div className="ad-motivo">{a.motivo}</div>}
           </div>
@@ -216,8 +226,8 @@ export default function ArvoreAnuncios({ filtro }: { filtro: FiltroPeriodo }) {
       <div className="arvore-topo">
         <h2>Anúncios por campanha {d?.periodo && <span className="muted">({d.periodo.rotulo})</span>}</h2>
         <div className="status-linha">
-          <span className="muted">
-            {d?.falhaMeta ? `⚠️ Meta não respondeu; dados de ${hora(d.desatualizadoDesde)}` : `números de ${hora(d?.numerosEm)}`}
+          <span className="muted" title="Horário da última atualização bem-sucedida dos indicadores dos anúncios (separado do saldo).">
+            {d?.falhaMeta ? `⚠️ Meta não respondeu; indicadores de ${dataHora(d.desatualizadoDesde)}` : `Indicadores atualizados em ${dataHora(d?.numerosEm)}`}
           </span>
           <button className="btn-atualizar" onClick={() => buscar(true)} disabled={carregando}>{carregando ? '…' : '↻ atualizar'}</button>
         </div>
