@@ -9,6 +9,9 @@ import {
 import { parseEventoWa, type WaWebhookBody, type EventoWa } from './webhook';
 import { enviarTexto, evoConfigured } from './evolution';
 import { gerarRespostaComercial, type HistItem } from './cerebro';
+import { claudeConfigured } from './claude';
+import { extrairDemanda, demandaUtil, valePenaExtrair } from './extrair';
+import { upsertItemDemanda, notificarMatchesQualificados, demandaDoNegocio } from '@/lib/comercial/repo';
 
 const MAX_RESUMO = 500;
 
@@ -119,6 +122,29 @@ export async function processarWebhookComercial(body: WaWebhookBody): Promise<Re
     } catch (e) {
       // Se a resposta falhar, o lead já está salvo. Não quebra o fluxo.
       console.error('[comercial] falha ao responder:', e);
+    }
+  }
+
+  // ---------- Etapa 2c: extrair a demanda estruturada e cruzar ----------
+  // Roda DEPOIS de responder (não atrasa o cliente). Nunca quebra o fluxo.
+  // Só quando um vendedor não assumiu a conversa e o Claude está configurado.
+  if (!atendimentoHumano && claudeConfigured() && valePenaExtrair(evt.texto)) {
+    try {
+      // Não gasta mais IA depois que o negócio saiu da fase de coleta.
+      const atual = await demandaDoNegocio(negocioId);
+      const faseColeta = !atual || !['direcionado', 'negociacao', 'ganho', 'perdido'].includes(atual.status);
+      if (faseColeta) {
+        const histAtual = (await historicoNegocio(negocioId)) as HistItem[];
+        const demanda = await extrairDemanda({ mensagem: evt.texto, historico: histAtual });
+        if (demandaUtil(demanda)) {
+          const item = await upsertItemDemanda({
+            empresa_id: empresaId || undefined, contato_id: contatoId, negocio_id: negocioId, demanda,
+          });
+          if (item.id) await notificarMatchesQualificados(item.id);
+        }
+      }
+    } catch (e) {
+      console.error('[comercial] extração/cruzamento falhou:', e);
     }
   }
 
