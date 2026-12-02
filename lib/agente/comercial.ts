@@ -9,6 +9,8 @@ import {
 import { parseEventoWa, type WaWebhookBody, type EventoWa } from './webhook';
 import { enviarTexto, evoConfigured } from './evolution';
 import { gerarRespostaComercial, type HistItem } from './cerebro';
+import { registrarMidiaRecebida, anexarObjeto } from '@/lib/atendimento/repo';
+import { baixarMidiaEvolution, guardarMidia } from '@/lib/atendimento/midia';
 
 const MAX_RESUMO = 500;
 
@@ -50,7 +52,7 @@ export async function processarWebhookComercial(body: WaWebhookBody): Promise<Re
     return { ok: true, acao: 'ignorado', motivo: 'mensagem nossa (sem negócio aberto)' };
   }
 
-  if (!evt.texto) return { ok: true, acao: 'ignorado', motivo: 'sem texto (mídia sem legenda)' };
+  if (!evt.texto && !evt.temMidia) return { ok: true, acao: 'ignorado', motivo: 'sem conteúdo' };
 
   // Idempotência: se já processamos essa mensagem recebida (reenvio do webhook), não faz de novo.
   const nova = await registrarMensagemWa({
@@ -59,7 +61,8 @@ export async function processarWebhookComercial(body: WaWebhookBody): Promise<Re
   });
   if (!nova) return { ok: true, acao: 'ignorado', motivo: 'mensagem repetida' };
 
-  const trecho = evt.texto.length > MAX_RESUMO ? evt.texto.slice(0, MAX_RESUMO) + '…' : evt.texto;
+  const baseTxt = evt.texto || (evt.temMidia ? `[${evt.tipoMidia ?? 'imagem'}]` : '');
+  const trecho = baseTxt.length > MAX_RESUMO ? baseTxt.slice(0, MAX_RESUMO) + '…' : baseTxt;
   const nome = evt.pushName && evt.pushName.trim() ? evt.pushName.trim() : undefined;
 
   // ---------- Etapa 2a: identificar/criar o lead e registrar a mensagem recebida ----------
@@ -100,10 +103,26 @@ export async function processarWebhookComercial(body: WaWebhookBody): Promise<Re
     await registrarInteracao({ empresa_id: empresaId, contato_id: contatoId, negocio_id: negocioId, canal: 'whatsapp', direcao: 'recebida', por: 'cliente', resumo: `Lead recebido pelo WhatsApp comercial (origem não identificada). ${trecho}` });
   }
 
+  // ---------- Etapa 2a-bis: foto/mídia recebida (guarda no MinIO privado) ----------
+  // Aditivo e à prova de falha: se o download falhar, a interação fica marcada como
+  // "[imagem]" pendente e a conversa segue normal.
+  if (evt.temMidia) {
+    try {
+      const iaId = await registrarMidiaRecebida({ negocioId, contatoId, empresaId: empresaId || undefined, tipo: evt.tipoMidia ?? 'imagem' });
+      const midia = await baixarMidiaEvolution(evt.messageId, evt.remoteJid);
+      if (midia) {
+        const objeto = await guardarMidia(negocioId, iaId, midia);
+        await anexarObjeto(iaId, objeto, midia.mime, evt.tipoMidia ?? 'imagem');
+      }
+    } catch (e) {
+      console.error('[comercial] mídia recebida falhou:', e);
+    }
+  }
+
   // ---------- Etapa 2b: responder o cliente ----------
-  // Só responde se um vendedor NÃO assumiu a conversa e se o WhatsApp comercial está configurado.
+  // Só responde a mensagens de TEXTO, se um vendedor NÃO assumiu e o WhatsApp comercial está configurado.
   let respondido = false;
-  if (!atendimentoHumano && evoConfigured()) {
+  if (!atendimentoHumano && evoConfigured() && evt.texto) {
     try {
       const hist = (await historicoNegocio(negocioId)) as HistItem[];
       const resposta = await gerarRespostaComercial({ nome, mensagem: evt.texto, historico: hist });

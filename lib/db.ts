@@ -30,12 +30,14 @@ export async function ensureSchema(): Promise<void> {
   if (schemaAplicado) return;
   const base = await readFile(path.join(process.cwd(), 'schema.sql'), 'utf8');
   await getPool().query(base);
-  // Comercial é opcional: se o arquivo não existir, segue sem quebrar.
-  try {
-    const comercial = await readFile(path.join(process.cwd(), 'schema-comercial.sql'), 'utf8');
-    await getPool().query(comercial);
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException)?.code !== 'ENOENT') throw e;
+  // Módulos opcionais: se o arquivo não existir, segue sem quebrar.
+  for (const arquivo of ['schema-comercial.sql', 'schema-atendimento.sql']) {
+    try {
+      const sql = await readFile(path.join(process.cwd(), arquivo), 'utf8');
+      await getPool().query(sql);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException)?.code !== 'ENOENT') throw e;
+    }
   }
   schemaAplicado = true;
 }
