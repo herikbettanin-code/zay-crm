@@ -16,13 +16,15 @@ export interface PixValidado {
   crcConfere: boolean;             // o CRC16 recalculado bate com o do código
   moedaBRL: boolean;               // tag 53 == '986'
   valor: number | null;           // tag 54 em reais (null = código sem valor fixo)
+  valorNoCodigo: boolean;         // o código traz valor fixo (54)? Pix dinâmico da Meta = false
   valorConfereCom: number | null; // valor esperado conferido (se informado)
-  valorConfere: boolean | null;   // null quando não há valor esperado ou não há valor no código
+  valorConfere: boolean | null;   // null quando não há valor esperado ou o código é dinâmico
   beneficiario: string | null;    // tag 59 (nome do recebedor)
   cidade: string | null;          // tag 60
   txid: string | null;            // tag 62 subcampo 05
   dinamico: boolean | null;       // tag 01: '12' = uso único (dinâmico) · '11' = reutilizável
   urlDinamico: string | null;     // tag 26 subcampo 25 (URL do payload dinâmico), se houver
+  avisos: string[];               // observações que NÃO invalidam (ex.: valor confere na tela)
   problemas: string[];            // motivos pelos quais não está válido/coerente
 }
 
@@ -68,6 +70,7 @@ function acha(campos: PixCampo[], id: string): string | null {
  */
 export function validarPix(codigo: string, valorEsperado?: number): PixValidado {
   const problemas: string[] = [];
+  const avisos: string[] = [];
   // Remove só quebras de linha/tabs do copiar-e-colar; preserva espaços internos
   // (o nome do beneficiário, ex.: "Fulano de Tal", faz parte do CRC).
   const bruto = (codigo ?? '').replace(/[\r\n\t]+/g, '').trim();
@@ -95,8 +98,19 @@ export function validarPix(codigo: string, valorEsperado?: number): PixValidado 
   const moedaBRL = moeda === '986';
   if (!moedaBRL) problemas.push(`Moeda não é BRL (53=${moeda ?? 'ausente'}, esperado 986).`);
 
-  // 4) Valor
+  // 4) Tipo e URL dinâmica (vem antes do valor: Pix dinâmico não traz valor no código)
+  const beneficiario = acha(campos, '59');
+  const cidade = acha(campos, '60');
+  const pim = acha(campos, '01');
+  const dinamico = pim == null ? null : pim === '12';
+  const mai = acha(campos, '26');
+  const urlDinamico = mai ? acha(parseEmv(mai), '25') : null;
+  const add = acha(campos, '62');
+  const txid = add ? acha(parseEmv(add), '05') : null;
+
+  // 5) Valor
   const valorStr = acha(campos, '54');
+  const valorNoCodigo = valorStr != null;
   let valor: number | null = null;
   if (valorStr != null) {
     const v = Number(valorStr);
@@ -104,34 +118,27 @@ export function validarPix(codigo: string, valorEsperado?: number): PixValidado 
     if (valor == null) problemas.push(`Valor (54) ilegível: "${valorStr}".`);
   }
 
-  // 5) Confronto com o valor pedido (tolerância de centavo)
+  // 6) Confronto com o valor pedido (tolerância de centavo)
   let valorConfere: boolean | null = null;
   const valorConfereCom = (typeof valorEsperado === 'number' && Number.isFinite(valorEsperado)) ? valorEsperado : null;
   if (valorConfereCom != null) {
-    if (valor == null) {
-      valorConfere = false;
-      problemas.push('Valor esperado informado, mas o código não traz valor fixo (54). Confira na tela da Meta.');
-    } else {
+    if (valor != null) {
       valorConfere = Math.abs(valor - valorConfereCom) < 0.005;
       if (!valorConfere) problemas.push(`Valor do código (R$ ${valor.toFixed(2)}) ≠ pedido (R$ ${valorConfereCom.toFixed(2)}).`);
+    } else if (urlDinamico) {
+      // Pix dinâmico (o da Meta): o valor não vem no código, fica na URL/tela do pagamento.
+      valorConfere = null;
+      avisos.push(`Pix dinâmico: o valor não vem no código — confirme na tela da Meta que é R$ ${valorConfereCom.toFixed(2)}.`);
+    } else {
+      valorConfere = false;
+      problemas.push('Valor esperado informado, mas o código não traz valor fixo (54) nem é dinâmico.');
     }
   }
 
-  // 6) Beneficiário / cidade / txid / tipo
-  const beneficiario = acha(campos, '59');
-  const cidade = acha(campos, '60');
-  const pim = acha(campos, '01');
-  const dinamico = pim == null ? null : pim === '12';
-
-  const mai = acha(campos, '26');
-  const urlDinamico = mai ? (acha(parseEmv(mai), '25')) : null;
-  const add = acha(campos, '62');
-  const txid = add ? acha(parseEmv(add), '05') : null;
-
-  const valido = crcConfere && moedaBRL && (valorConfere !== false) && (pfi === '01');
+  const valido = crcConfere && moedaBRL && (pfi === '01') && (valorConfere !== false);
 
   return {
-    valido, crcConfere, moedaBRL, valor, valorConfereCom, valorConfere,
-    beneficiario, cidade, txid, dinamico, urlDinamico, problemas,
+    valido, crcConfere, moedaBRL, valor, valorNoCodigo, valorConfereCom, valorConfere,
+    beneficiario, cidade, txid, dinamico, urlDinamico, avisos, problemas,
   };
 }
