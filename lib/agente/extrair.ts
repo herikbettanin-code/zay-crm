@@ -127,6 +127,22 @@ export function demandaUtil(d: DemandaExtraida): boolean {
   return !!(d.papel && d.categoria);
 }
 
+// Controle de custo: só chama o modelo de extração quando a mensagem pode trazer
+// informação comercial nova. Saudações/agradecimentos/respostas curtas são puladas.
+const SAUDACOES = ['oi','ola','olá','opa','eai','e aí','bom dia','boa tarde','boa noite','tudo bem','td bem','blz','beleza','ok','okay','valeu','vlw','obrigado','obrigada','brigado','tchau','até','ate','sim','nao','não','isso','certo','entendi','👍','🙏','😀','😁'];
+const PALAVRAS_COMERCIAIS = ['bau','baú','sider','carreta','aluminio','alumínio','lona','reforma','metro','pé','pe ','pallet','palet','eixo','comprar','compro','vender','vendo','venda','preç','prec','valor','orca','orça','medida','modelo','ano ','km','reais','mil','r$','financ','consig','troca','novo','usado','seminovo','implemento','cavalo','truck','3/4','toco'];
+
+/** Vale a pena gastar uma chamada de IA para extrair desta mensagem? (heurística barata, pura) */
+export function valePenaExtrair(mensagem: string): boolean {
+  const s = (mensagem ?? '').trim().toLowerCase();
+  if (!s) return false;
+  if (/\d/.test(s)) return true;                                   // tem número (medida, preço, qtd, ano)
+  if (PALAVRAS_COMERCIAIS.some((p) => s.includes(p))) return true; // fala de produto/negócio
+  if (s.length >= 40) return true;                                 // mensagem longa provavelmente traz contexto
+  if (SAUDACOES.some((g) => s === g || s.startsWith(g + ' ') || s.endsWith(' ' + g))) return false;
+  return s.length >= 25;                                           // curta e sem sinal → pula
+}
+
 /** Chama o modelo e devolve a demanda estruturada. Em erro, devolve tudo null (não quebra o atendimento). */
 export async function extrairDemanda(ctx: { mensagem: string; historico?: HistItem[] }): Promise<DemandaExtraida> {
   const transcript = (ctx.historico ?? [])

@@ -171,6 +171,12 @@ export async function resumo() {
 
 export interface ItemDemandaResult { id: number; papel: string | null; categoria: string | null; criado: boolean }
 
+/** Item de demanda atual do negócio (para decidir se ainda vale gastar IA extraindo). */
+export async function demandaDoNegocio(negocioId: number) {
+  return one<{ id: number; status: string; papel: string | null; categoria: string | null }>(
+    `SELECT id, status, papel, categoria FROM equip_itens WHERE negocio_id=$1 ORDER BY id LIMIT 1`, [negocioId]);
+}
+
 /**
  * Upsert de um item de demanda ligado ao negócio.
  * - Sem item ainda: só cria quando já há papel E categoria (senão não há o que cruzar).
