@@ -76,9 +76,9 @@ async function processarOportunidade(c: PoolClient, pacoteId: string | null, it:
     [eq.tipo ?? 'outro', JSON.stringify(specs), an.preco_pedido_brl ?? null, loc.uf ?? null, loc.cidade ?? null,
      `agency-machine:${pacoteId}`, plataforma, idAnuncio]);
   if (!ins.rows.length) {
-    const ex = await c.query<{ id: number }>(
-      `SELECT id FROM equip_itens WHERE papel='vendedor' AND specs->>'plataforma'=$1 AND specs->>'id_anuncio'=$2 LIMIT 1`, [plataforma, idAnuncio]);
-    return { id: ex.rows[0]?.id, novo: false, notif: false };
+    // Mesmo anúncio já cadastrado: é uma ATUALIZAÇÃO (correção de estimativa, preço novo ou anúncio removido).
+    // Atualiza o registro existente em vez de criar outro. Nada é apagado; o histórico fica em specs.historico_am.
+    return atualizarOportunidadeExistente(c, pacoteId, it, plataforma, idAnuncio);
   }
   const itemId = ins.rows[0].id;
   await c.query(
@@ -95,6 +95,66 @@ async function processarOportunidade(c: PoolClient, pacoteId: string | null, it:
      JSON.stringify(['Encaminhar ao Henrique', 'Descartar']), pacoteId, it.id, itemId,
      JSON.stringify([{ em: agoraISO(), por: 'zay', acao: 'criada', detalhe: `recebida do pacote ${pacoteId}` }])]);
   return { id: itemId, novo: true, notif: true };
+}
+
+/** Atualiza uma oportunidade já cadastrada (mesmo plataforma + número de anúncio). Usado para correções
+ *  de estimativa, mudança de preço e anúncio removido. Notifica só quando o preço muda ou o anúncio sai do ar. */
+async function atualizarOportunidadeExistente(
+  c: PoolClient, pacoteId: string | null, it: ItemAM, plataforma: string, idAnuncio: string,
+): Promise<{ id?: number; novo: boolean; notif: boolean }> {
+  const op = it.oportunidade!;
+  const an = op.anuncio ?? ({} as NonNullable<typeof op.anuncio>);
+  const ex = await c.query<{ id: number; preco_pedido: string | null; status: string }>(
+    `SELECT id, preco_pedido, status FROM equip_itens WHERE papel='vendedor' AND specs->>'plataforma'=$1 AND specs->>'id_anuncio'=$2 LIMIT 1`,
+    [plataforma, idAnuncio]);
+  const atual = ex.rows[0];
+  if (!atual) return { id: undefined, novo: false, notif: false };
+
+  const precoNovo = an.preco_pedido_brl ?? null;
+  const precoAntigo = atual.preco_pedido != null ? Number(atual.preco_pedido) : null;
+  const mudouPreco = precoNovo != null && precoAntigo != null && Number(precoNovo) !== precoAntigo;
+  const removido = an.status === 'removido';
+  const evento = {
+    em: agoraISO(), pacote: pacoteId, item: it.id,
+    status_anuncio: an.status ?? null, preco_antes: precoAntigo, preco_agora: precoNovo,
+    estimativa: op.estimativa ?? null, motivo: (it.hipoteses ?? [])[0] ?? null,
+  };
+  // Anúncio removido encerra a oportunidade só se ela ainda não está em negociação ou ganha.
+  await c.query(
+    `UPDATE equip_itens
+        SET preco_pedido = COALESCE($2, preco_pedido),
+            specs = specs || jsonb_build_object('status_anuncio', $3::text, 'consultado_em', $4::text,
+                     'historico_am', COALESCE(specs->'historico_am', '[]'::jsonb) || jsonb_build_array($5::jsonb)),
+            status = CASE WHEN $6 AND status IN ('novo','qualificado','em_match','direcionado') THEN 'perdido' ELSE status END,
+            motivo_perda = CASE WHEN $6 AND status IN ('novo','qualificado','em_match','direcionado') THEN 'anúncio removido (verificado pelo Agency Machine)' ELSE motivo_perda END
+      WHERE id = $1`,
+    [atual.id, precoNovo, an.status ?? 'ativo', an.consultado_em ?? null, JSON.stringify(evento), removido]);
+  // A análise do AM (estimativa, referência) fica atualizada no mesmo registro de am_resultados.
+  await c.query(
+    `UPDATE am_resultados
+        SET conteudo = conteudo || jsonb_build_object('anuncio', $3::jsonb, 'estimativa', $4::jsonb, 'referencia_preco', $5::jsonb,
+                         'atualizado_em', $6::text,
+                         'correcoes', COALESCE(conteudo->'correcoes', '[]'::jsonb) || jsonb_build_array($7::jsonb))
+      WHERE tipo='oportunidade' AND conteudo->'anuncio'->>'plataforma'=$1 AND conteudo->'anuncio'->>'id_anuncio'=$2`,
+    [plataforma, idAnuncio, JSON.stringify(an), JSON.stringify(op.estimativa ?? null), JSON.stringify(op.referencia_preco ?? null),
+     agoraISO(), JSON.stringify(evento)]);
+
+  let notif = false;
+  if (mudouPreco || removido) {
+    const titulo = removido ? `Saiu do ar: anúncio ${idAnuncio}` : `Preço mudou: anúncio ${idAnuncio}`;
+    const mensagem = removido
+      ? `A oportunidade do anúncio ${plataforma} ${idAnuncio} saiu do ar e foi encerrada no CRM (se ainda não estava em negociação).`
+      : `O anúncio ${plataforma} ${idAnuncio} mudou de R$ ${precoAntigo?.toLocaleString('pt-BR')} para R$ ${Number(precoNovo).toLocaleString('pt-BR')}.`;
+    const r = await c.query<{ id: number }>(
+      `INSERT INTO notificacoes (categoria, prioridade, urgencia, titulo, mensagem, requer_resposta, opcoes_resposta, origem_tarefa, referente_a, equip_item_id, historico)
+       SELECT 'oportunidade', 'normal', 'hoje', $1, $2, FALSE, '[]'::jsonb, $3, $4, $5, $6::jsonb
+       WHERE NOT EXISTS (SELECT 1 FROM notificacoes WHERE referente_a=$4 AND origem_tarefa=$3)
+       RETURNING id`,
+      [titulo.slice(0, 80), mensagem.slice(0, 700), pacoteId, it.id, atual.id,
+       JSON.stringify([{ em: agoraISO(), por: 'zay', acao: 'criada', detalhe: `atualização do pacote ${pacoteId}` }])]);
+    notif = r.rows.length > 0;
+  }
+  return { id: atual.id, novo: false, notif };
 }
 
 async function processarNotificacao(c: PoolClient, pacoteId: string | null, it: ItemAM): Promise<boolean> {
