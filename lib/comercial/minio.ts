@@ -48,18 +48,15 @@ function presign(method: 'GET' | 'PUT', path: string, expires: number): string {
   return `${c.protocol}://${c.host}${encPath(path)}?${canonicalQuery}&X-Amz-Signature=${signature}`;
 }
 
-/** Garante que o bucket existe (cria se faltar). Idempotente. */
+/** Tenta criar o bucket (best-effort). Se a credencial for restrita ao bucket (sem
+ *  permissão de criar), ignora: o bucket já existe (criado no console). Um bucket
+ *  realmente ausente aparece como erro claro no upload (NoSuchBucket). */
 export async function garantirBucket(): Promise<void> {
   const c = cfg();
-  const url = presign('PUT', `/${c.bucket}`, 120);
-  const r = await fetch(url, { method: 'PUT' });
-  // 200 = criado; 409 BucketAlreadyOwnedByYou = já existe → ok
-  if (!r.ok && r.status !== 409) {
-    const txt = await r.text().catch(() => '');
-    if (!/BucketAlreadyOwnedByYou|BucketAlreadyExists/i.test(txt)) {
-      throw new Error(`falha ao garantir bucket (${r.status}): ${txt.slice(0, 160)}`);
-    }
-  }
+  try {
+    const url = presign('PUT', `/${c.bucket}`, 120);
+    await fetch(url, { method: 'PUT' });
+  } catch { /* rede: o upload revela se o bucket não existe */ }
 }
 
 /** Sobe um objeto (PUT pré-assinado) com o Content-Type correto. */
