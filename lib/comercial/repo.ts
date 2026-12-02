@@ -1,5 +1,6 @@
 import { query, one } from '@/lib/db';
 import { criarAtividade } from '@/lib/crm/repo';
+import type { DemandaExtraida } from '@/lib/agente/extrair';
 
 // Inteligência comercial — TUDO por SQL (consulta ao banco), sem gastar tokens de IA.
 // Lê as views criadas em schema-comercial.sql e entrega listas prontas para o painel do Henrique.
@@ -159,4 +160,99 @@ export async function resumo() {
        (SELECT count(*) FROM equip_itens i WHERE i.papel='vendedor' AND i.status NOT IN ('ganho','perdido')
           AND NOT EXISTS (SELECT 1 FROM equip_matches m WHERE m.vendedor_id=i.id))::int AS sem_comprador`);
   return r ?? { qualificadas: 0, a_confirmar: 0, sem_vendedor: 0, sem_comprador: 0 };
+}
+
+// ---------------------------------------------------------------------
+// PONTE conversa → motor de cruzamento (Etapa 2c).
+// Grava/atualiza UM item de demanda (equip_itens) por negócio a partir do que
+// a IA extraiu da conversa, e dispara notificação quando vira oportunidade
+// QUALIFICADA. Dado dito pelo cliente entra como verificado=false (regra do schema).
+// ---------------------------------------------------------------------
+
+export interface ItemDemandaResult { id: number; papel: string | null; categoria: string | null; criado: boolean }
+
+/**
+ * Upsert de um item de demanda ligado ao negócio.
+ * - Sem item ainda: só cria quando já há papel E categoria (senão não há o que cruzar).
+ * - Com item: mescla os campos novos (não sobrescreve o que já havia com null).
+ * Reaproveita equip_itens/equip_matches — não cria estrutura nova.
+ */
+export async function upsertItemDemanda(p: {
+  negocio_id: number; contato_id?: number; empresa_id?: number; origem?: string; demanda: DemandaExtraida;
+}): Promise<ItemDemandaResult> {
+  const d = p.demanda;
+  const specs: Record<string, unknown> = {};
+  if (d.comprimento_m !== null) specs.comprimento_m = d.comprimento_m;
+  if (d.modelo) specs.modelo = d.modelo;
+  if (d.ano !== null) specs.ano = d.ano;
+  if (d.estado) specs.estado = d.estado;
+  if (d.quantidade !== null) specs.quantidade = d.quantidade;
+  const specsJson = JSON.stringify(specs);
+  const cond = d.condicoes.length ? d.condicoes : null;
+
+  const existente = await one<{ id: number }>(
+    `SELECT id FROM equip_itens WHERE negocio_id=$1 ORDER BY id LIMIT 1`, [p.negocio_id]);
+
+  if (existente?.id) {
+    const row = await one<{ id: number; papel: string | null; categoria: string | null }>(
+      `UPDATE equip_itens SET
+         papel = COALESCE($2, papel),
+         categoria = COALESCE($3, categoria),
+         specs = specs || $4::jsonb,
+         preco_min = COALESCE($5, preco_min),
+         preco_max = COALESCE($6, preco_max),
+         preco_pedido = COALESCE($7, preco_pedido),
+         regiao_uf = COALESCE($8, regiao_uf),
+         regiao_cidade = COALESCE($9, regiao_cidade),
+         urgencia = COALESCE($10, urgencia),
+         condicoes = COALESCE($11::text[], condicoes),
+         contato_id = COALESCE(contato_id, $12),
+         empresa_id = COALESCE(empresa_id, $13)
+       WHERE id=$1 RETURNING id, papel, categoria`,
+      [existente.id, d.papel, d.categoria, specsJson, d.preco_min, d.preco_max, d.preco_pedido, d.regiao_uf, d.regiao_cidade, d.urgencia, cond, p.contato_id ?? null, p.empresa_id ?? null]);
+    return { id: row!.id, papel: row!.papel, categoria: row!.categoria, criado: false };
+  }
+
+  // Ainda não há item: só cria com papel + categoria (equip_itens exige categoria).
+  if (!d.papel || !d.categoria) return { id: 0, papel: d.papel, categoria: d.categoria, criado: false };
+  const row = await one<{ id: number; papel: string | null; categoria: string | null }>(
+    `INSERT INTO equip_itens
+       (contato_id, empresa_id, negocio_id, papel, categoria, specs, preco_min, preco_max, preco_pedido,
+        regiao_uf, regiao_cidade, urgencia, condicoes, origem, criado_por, verificado)
+     VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12,COALESCE($13::text[],'{}'::text[]),$14,'ia',false)
+     RETURNING id, papel, categoria`,
+    [p.contato_id ?? null, p.empresa_id ?? null, p.negocio_id, d.papel, d.categoria, specsJson,
+     d.preco_min, d.preco_max, d.preco_pedido, d.regiao_uf, d.regiao_cidade, d.urgencia, cond, p.origem ?? 'atendimento']);
+  return { id: row!.id, papel: row!.papel, categoria: row!.categoria, criado: true };
+}
+
+/**
+ * Cria notificação de OPORTUNIDADE QUALIFICADA envolvendo este item, sem duplicar
+ * (dedup por `referente_a` = match:comprador:vendedor). Fica na central/painel do
+ * Henrique; a entrega ativa por WhatsApp permanece desligada até configurarmos.
+ * Retorna quantas notificações novas criou.
+ */
+export async function notificarMatchesQualificados(itemId: number): Promise<number> {
+  if (!itemId) return 0;
+  const rows = (await query(
+    `SELECT m.comprador_id, m.vendedor_id, m.categoria, m.score, m.proxima_acao,
+            cc.nome AS comprador, cv.nome AS vendedor
+     FROM equip_matches m
+     LEFT JOIN contatos cc ON cc.id = m.comprador_contato
+     LEFT JOIN contatos cv ON cv.id = m.vendedor_contato
+     WHERE m.situacao='qualificada' AND $1 IN (m.comprador_id, m.vendedor_id)`,
+    [itemId])) as Array<{ comprador_id: number; vendedor_id: number; categoria: string; score: number; proxima_acao: string | null; comprador: string | null; vendedor: string | null }>;
+  let criadas = 0;
+  for (const r of rows) {
+    const ref = `match:${r.comprador_id}:${r.vendedor_id}`;
+    const existe = await one<{ id: number }>(`SELECT id FROM notificacoes WHERE referente_a=$1 LIMIT 1`, [ref]);
+    if (existe) continue;
+    const msg = `Oportunidade qualificada (${r.categoria}, score ${r.score}): comprador ${r.comprador || '—'} × vendedor ${r.vendedor || '—'}. ${r.proxima_acao || 'Casar comprador e vendedor.'}`;
+    await query(
+      `INSERT INTO notificacoes (categoria, prioridade, urgencia, titulo, mensagem, status, requer_resposta, referente_a, canal)
+       VALUES ('oportunidade','alta','hoje',$1,$2,'nova',false,$3,'whatsapp')`,
+      [`Oportunidade: ${r.categoria}`, msg, ref]);
+    criadas++;
+  }
+  return criadas;
 }
