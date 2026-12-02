@@ -97,3 +97,55 @@ th.dir, td.dir { text-align: right; }
 .painel-topo { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .btn-sair { border: 1px solid #d6d9dd; background: #fff; color: #374151; border-radius: 8px; padding: .35rem .8rem; cursor: pointer; font-size: .85rem; }
 .btn-sair:hover { background: #f3f4f6; }
+
+/* Painel de anúncios: Campanha → Conjunto → Anúncio */
+.tabs.periodo { flex-wrap: wrap; align-items: center; }
+.tabs.pequenas { margin: 0; }
+.tabs.pequenas a { font-size: 12px; padding: 4px 10px; }
+.arvore-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.arvore-topo h2 { margin: 0; }
+.filtros-arvore { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 12px 0; font-size: 13px; }
+.filtros-arvore .chk { display: flex; align-items: center; gap: 6px; color: var(--steel); cursor: pointer; }
+.filtros-arvore .busca { flex: 1; min-width: 200px; font-size: 13px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.tabela-rolagem { overflow-x: auto; }
+.tabela-arvore { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 900px; }
+.tabela-arvore th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--steel); padding: 8px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tabela-arvore td { padding: 8px 6px; border-bottom: 1px solid #eef0f2; vertical-align: middle; }
+.tabela-arvore td.dir, .tabela-arvore th.dir { text-align: right; white-space: nowrap; }
+.nv-camp { background: #f7f8fa; cursor: pointer; }
+.nv-camp:hover, .nv-conj:hover { background: #eef1f5; }
+.nv-conj { cursor: pointer; }
+.nv-conj td:first-child { padding-left: 26px; }
+.nv-ad td:first-child { padding-left: 52px; }
+.nv-ad.eh-am { background: #f3f8ff; }
+.nv-cmp td { padding: 6px 6px 10px 52px; background: #fbfcfd; }
+.seta { display: inline-block; width: 16px; color: var(--steel); }
+.conj-nome { font-weight: 600; margin-right: 6px; }
+.conj-info { margin-left: 8px; font-size: 12px; }
+.ad-info { display: flex; gap: 10px; align-items: center; }
+.mini { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); flex: none; background: #f3f4f6; }
+.mini.sem { display: flex; align-items: center; justify-content: center; text-align: center; font-size: 9px; color: var(--steel); line-height: 1.1; }
+.ad-nome { font-weight: 600; }
+.ad-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--steel); margin-top: 3px; align-items: center; }
+.ad-motivo { font-size: 11px; color: #b42318; margin-top: 2px; }
+.tag-am { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: .05em; background: #1d4ed8; color: #fff; border-radius: 4px; padding: 1px 5px; margin-right: 6px; vertical-align: 1px; }
+.st { display: inline-block; font-size: 10.5px; font-weight: 600; border-radius: 999px; padding: 1px 8px; margin-left: 4px; white-space: nowrap; }
+.ad-meta .st { margin-left: 0; }
+.st-ativo { background: #e7f6ec; color: #1f7a3d; }
+.st-analise { background: #fdf3e3; color: #9a6a12; }
+.st-problema { background: #fde8e6; color: #b42318; }
+.st-pausado { background: #eef0f2; color: #5b6470; }
+.cmp-geral { margin: 6px 0 16px; padding: 12px; border: 1px solid #d6e4ff; background: #f6f9ff; border-radius: 10px; }
+.cmp-geral h3 { font-size: 13px; margin: 0 0 10px; }
+.cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.cmp.compacto { gap: 8px; }
+.cmp-lado { font-size: 12px; }
+.cmp-titulo { font-weight: 600; margin-bottom: 4px; }
+.cmp-barra { height: 6px; background: #e5e7eb; border-radius: 99px; overflow: hidden; margin-bottom: 6px; }
+.cmp-barra span { display: block; height: 100%; background: #9ca3af; }
+.cmp-lado.am .cmp-barra span { background: #1d4ed8; }
+.cmp-nums { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--steel); }
+.cmp-nums b { color: var(--ink); }
+.maturidade { font-size: 12px; margin: 10px 0 0; color: #9a6a12; }
+.maturidade.ok { color: #1f7a3d; }
+@media (max-width: 700px) { .cmp { grid-template-columns: 1fr; } }

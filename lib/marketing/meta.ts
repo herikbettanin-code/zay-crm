@@ -96,13 +96,16 @@ function contarLeads(actions: AcaoResp[] | undefined): number {
   return max;
 }
 
-/** Desempenho por campanha nos últimos N dias (gasto, leads, custo por lead). */
-export async function campanhasDesempenho(datePreset = 'last_7d'): Promise<CampanhaInsight[]> {
+/** Desempenho por campanha (gasto, leads, custo por lead).
+ *  Aceita um date_preset (ex.: 'last_7d', como antes) ou os parâmetros de período prontos
+ *  (ex.: { time_range: '{"since":"2026-11-01","until":"2026-11-30"}' }). */
+export async function campanhasDesempenho(periodo: string | Record<string, string> = 'last_7d'): Promise<CampanhaInsight[]> {
   const { conta } = cfg();
+  const params = typeof periodo === 'string' ? { date_preset: periodo } : periodo;
   const d = await get<InsightsResp>(`${conta}/insights`, {
     level: 'campaign',
     fields: 'campaign_name,spend,impressions,actions',
-    date_preset: datePreset,
+    ...params,
     limit: '100',
   });
   return (d.data ?? []).map((r) => {
@@ -131,4 +134,98 @@ export async function bibliotecaConcorrentes(termo: string, pais = 'BR'): Promis
     texto: (r.ad_creative_bodies ?? []).join(' | ').slice(0, 220),
     link: r.ad_snapshot_url ?? '',
   }));
+}
+
+// ───────────────────────── Anúncio por anúncio (Campanha → Conjunto → Anúncio) ─────────────────────────
+// SÓ LEITURA. Duas consultas: (1) a estrutura (todos os anúncios não apagados, mesmo sem gasto)
+// e (2) os números do período por anúncio. O painel junta as duas.
+
+const MAX_PAGINAS = 10; // teto de segurança: no máximo 10 páginas por consulta
+
+interface Pagina<T> { data?: T[]; paging?: { next?: string } }
+
+/** Segue a paginação da Meta (link "next") até acabar ou até MAX_PAGINAS. */
+async function getTudo<T>(pathname: string, params: Record<string, string>): Promise<{ itens: T[]; truncado: boolean }> {
+  const itens: T[] = [];
+  let pagina = await get<Pagina<T>>(pathname, params);
+  itens.push(...(pagina.data ?? []));
+  let n = 1;
+  while (pagina.paging?.next && n < MAX_PAGINAS) {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+    try {
+      const res = await fetch(pagina.paging.next, { signal: ctl.signal, cache: 'no-store' });
+      const data = (await res.json().catch(() => null)) as (Pagina<T> & GraphError) | null;
+      if (!res.ok || !data) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+      pagina = data;
+    } finally {
+      clearTimeout(timer);
+    }
+    itens.push(...(pagina.data ?? []));
+    n++;
+  }
+  return { itens, truncado: !!pagina.paging?.next };
+}
+
+export interface AnuncioMeta {
+  id: string;
+  name?: string;
+  status?: string;
+  effective_status?: string;
+  created_time?: string;
+  campaign?: { id?: string; name?: string; status?: string; effective_status?: string; objective?: string };
+  adset?: {
+    id?: string; name?: string; status?: string; effective_status?: string;
+    daily_budget?: string; lifetime_budget?: string; destination_type?: string;
+    promoted_object?: { whatsapp_phone_number?: string; page_id?: string };
+  };
+  creative?: { id?: string; name?: string; thumbnail_url?: string; image_url?: string };
+  issues_info?: { error_message?: string; error_summary?: string; level?: string }[];
+  ad_review_feedback?: { global?: Record<string, string> };
+}
+
+/** Todos os anúncios da conta que não foram apagados nem arquivados, com campanha, conjunto e criativo.
+ *  Inclui anúncios sem gasto e sem impressão (ex.: recém-publicados ou em análise). */
+export async function listarAnuncios(): Promise<{ anuncios: AnuncioMeta[]; truncado: boolean }> {
+  const { conta } = cfg();
+  const { itens, truncado } = await getTudo<AnuncioMeta>(`${conta}/ads`, {
+    fields: [
+      'id', 'name', 'status', 'effective_status', 'created_time',
+      'campaign{id,name,status,effective_status,objective}',
+      'adset{id,name,status,effective_status,daily_budget,lifetime_budget,destination_type,promoted_object}',
+      'creative{id,name,thumbnail_url,image_url}',
+      'issues_info', 'ad_review_feedback',
+    ].join(','),
+    // tudo menos apagado e arquivado (parâmetro documentado da borda /ads)
+    effective_status: JSON.stringify([
+      'ACTIVE', 'PAUSED', 'CAMPAIGN_PAUSED', 'ADSET_PAUSED', 'IN_PROCESS', 'PENDING_REVIEW',
+      'PREAPPROVED', 'DISAPPROVED', 'WITH_ISSUES', 'PENDING_BILLING_INFO',
+    ]),
+    thumbnail_width: '160',
+    thumbnail_height: '160',
+    limit: '200',
+  });
+  return { anuncios: itens, truncado };
+}
+
+export interface InsightAnuncio {
+  ad_id?: string;
+  spend?: string;
+  impressions?: string;
+  reach?: string;
+  clicks?: string;
+  ctr?: string;
+  actions?: AcaoResp[];
+}
+
+/** Números do período por anúncio (só vêm anúncios que tiveram entrega no período). */
+export async function insightsPorAnuncio(params: Record<string, string>): Promise<{ linhas: InsightAnuncio[]; truncado: boolean }> {
+  const { conta } = cfg();
+  const { itens, truncado } = await getTudo<InsightAnuncio>(`${conta}/insights`, {
+    level: 'ad',
+    fields: 'ad_id,spend,impressions,reach,clicks,ctr,actions',
+    ...params,
+    limit: '500',
+  });
+  return { linhas: itens, truncado };
 }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { resumoConta, campanhasDesempenho, metaConfigurada, type CampanhaInsight } from '@/lib/marketing/meta';
+import { lerPeriodo } from '@/lib/marketing/periodo';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,7 +23,10 @@ export async function GET(req: NextRequest) {
   if (!autorizado(req)) return NextResponse.json({ ok: false, erro: 'não autorizado' }, { status: 401 });
   if (!metaConfigurada()) return NextResponse.json({ ok: false, erro: 'Meta Ads ainda não configurado no servidor' });
 
-  const periodo = req.nextUrl.searchParams.get('periodo') === '30' ? '30' : '7';
+  // Períodos: 7 e 30 (como antes), hoje, ontem e personalizado (&de=AAAA-MM-DD&ate=AAAA-MM-DD).
+  const sp = req.nextUrl.searchParams;
+  const per = lerPeriodo(sp.get('periodo'), sp.get('de'), sp.get('ate'));
+  const periodo = per.chave;
 
   // Reusa a última consulta se ainda está fresca (centraliza as requisições à Meta).
   if (cache && cache.periodo === periodo && Date.now() - cache.ts < TTL_MS) {
@@ -30,8 +34,7 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const preset = periodo === '30' ? 'last_30d' : 'last_7d';
-    const [conta, camps] = await Promise.all([resumoConta(), campanhasDesempenho(preset)]);
+    const [conta, camps] = await Promise.all([resumoConta(), campanhasDesempenho(per.params)]);
     const gasto = camps.reduce((s, c) => s + c.gasto, 0);
     const leads = camps.reduce((s, c) => s + c.leads, 0);
     const dados: Dados = {

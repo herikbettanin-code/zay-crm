@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import ArvoreAnuncios, { type FiltroPeriodo } from './anuncios';
 
 interface Campanha { nome: string; gasto: number; impressoes: number; leads: number; cpl: number | null }
 interface Dados {
@@ -9,6 +10,17 @@ interface Dados {
 }
 
 const INTERVALO_S = 30; // atualização automática
+
+type CodPeriodo = 'hoje' | 'ontem' | '7' | '30' | 'custom';
+const ROTULOS: Record<CodPeriodo, string> = { hoje: 'Hoje', ontem: 'Ontem', '7': '7 dias', '30': '30 dias', custom: 'Personalizado' };
+const hojeISO = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+const br = (iso?: string) => (iso ? iso.split('-').reverse().join('/') : '');
+function rotuloFiltro(f: FiltroPeriodo): string {
+  if (f.periodo === 'custom') return `${br(f.de)} a ${br(f.ate)}`;
+  if (f.periodo === 'hoje') return 'hoje';
+  if (f.periodo === 'ontem') return 'ontem';
+  return `${f.periodo} dias`;
+}
 
 function brl(moeda: string, n: number | null | undefined): string {
   if (n == null) return '—';
@@ -20,19 +32,25 @@ function hora(iso?: string): string {
 }
 
 export default function Painel({ k }: { k: string }) {
-  const [periodo, setPeriodo] = useState<'7' | '30'>('7');
+  // filtro aplicado (o personalizado só vale depois de clicar em "aplicar")
+  const [filtro, setFiltro] = useState<FiltroPeriodo>({ periodo: '7' });
+  const [aba, setAba] = useState<CodPeriodo>('7');
+  const [de, setDe] = useState('');
+  const [ate, setAte] = useState('');
   const [d, setD] = useState<Dados | null>(null);
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(false);
   const [ultimoOkEm, setUltimoOkEm] = useState('');
   const [restante, setRestante] = useState(INTERVALO_S);
-  const periodoRef = useRef(periodo);
-  periodoRef.current = periodo;
+  const filtroRef = useRef(filtro);
+  filtroRef.current = filtro;
 
   const buscar = useCallback(async () => {
     setCarregando(true);
     try {
-      const r = await fetch(`/api/marketing/dados?k=${encodeURIComponent(k)}&periodo=${periodoRef.current}`, { cache: 'no-store' });
+      const f = filtroRef.current;
+      const extra = f.periodo === 'custom' ? `&de=${f.de}&ate=${f.ate}` : '';
+      const r = await fetch(`/api/marketing/dados?k=${encodeURIComponent(k)}&periodo=${f.periodo}${extra}`, { cache: 'no-store' });
       const j = (await r.json()) as Dados;
       if (j.ok === false) setErro(j.erro || 'falha');
       else { setD(j); setErro(''); setUltimoOkEm(new Date().toISOString()); }
@@ -45,7 +63,7 @@ export default function Painel({ k }: { k: string }) {
   }, [k]);
 
   // primeira carga + troca de período
-  useEffect(() => { buscar(); }, [buscar, periodo]);
+  useEffect(() => { buscar(); }, [buscar, filtro]);
 
   // atualização automática
   useEffect(() => {
@@ -84,20 +102,29 @@ export default function Painel({ k }: { k: string }) {
       {stale && <p className="aviso-stale">⚠️ Dados de {hora(stale)} — a Meta não respondeu na última tentativa; tentando de novo sozinho.</p>}
       {erro && !d && <p className="erro">Não consegui ler o Meta Ads: {erro}</p>}
 
-      <div className="tabs">
-        <a className={periodo === '7' ? 'on' : ''} onClick={() => setPeriodo('7')}>7 dias</a>
-        <a className={periodo === '30' ? 'on' : ''} onClick={() => setPeriodo('30')}>30 dias</a>
+      <div className="tabs periodo">
+        {(Object.keys(ROTULOS) as CodPeriodo[]).map((c) => (
+          <a key={c} className={aba === c ? 'on' : ''} onClick={() => { setAba(c); if (c !== 'custom') setFiltro({ periodo: c }); }}>{ROTULOS[c]}</a>
+        ))}
+        {aba === 'custom' && (
+          <span className="mini-form">
+            <input type="date" value={de} max={hojeISO()} onChange={(e) => setDe(e.target.value)} aria-label="de" />
+            <span className="muted">até</span>
+            <input type="date" value={ate} max={hojeISO()} onChange={(e) => setAte(e.target.value)} aria-label="até" />
+            <button disabled={!de || !ate || ate < de} onClick={() => setFiltro({ periodo: 'custom', de, ate })}>aplicar</button>
+          </span>
+        )}
       </div>
 
       <div className="cards">
         <div className="card" title="Saldo estimado = limite de gasto − total gasto. O valor exato fica nos dados de pagamento, que a Meta não libera para este acesso (pode variar alguns reais do Gerenciador)."><div className="rotulo">Saldo estimado</div><div className="num">{brl(moeda, d?.saldo)}</div></div>
-        <div className="card"><div className="rotulo">Gasto ({periodo} dias)</div><div className="num">{brl(moeda, d?.gasto)}</div></div>
-        <div className="card"><div className="rotulo">Leads ({periodo} dias)</div><div className="num ok">{d?.leads ?? '—'}</div></div>
+        <div className="card"><div className="rotulo">Gasto ({rotuloFiltro(filtro)})</div><div className="num">{brl(moeda, d?.gasto)}</div></div>
+        <div className="card"><div className="rotulo">Leads ({rotuloFiltro(filtro)})</div><div className="num ok">{d?.leads ?? '—'}</div></div>
         <div className="card"><div className="rotulo">CPL médio</div><div className="num">{d?.cpl != null ? brl(moeda, d.cpl) : '—'}</div></div>
       </div>
 
       <div className="bloco">
-        <h2>Campanhas ({periodo} dias)</h2>
+        <h2>Campanhas ({rotuloFiltro(filtro)})</h2>
         {campanhas.length === 0 ? (
           <p className="vazio">{d ? 'Sem dados de campanha no período.' : 'Carregando…'}</p>
         ) : (
@@ -122,6 +149,8 @@ export default function Painel({ k }: { k: string }) {
         )}
         <p className="muted nota">🔴 em vermelho = gastando sem gerar lead. Atualiza sozinho a cada {INTERVALO_S}s.</p>
       </div>
+
+      <ArvoreAnuncios k={k} filtro={filtro} />
     </>
   );
 }
