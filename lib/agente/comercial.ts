@@ -14,6 +14,7 @@ import { extrairDemanda, demandaUtil, valePenaExtrair } from './extrair';
 import { upsertItemDemanda, notificarMatchesQualificados, demandaDoNegocio } from '@/lib/comercial/repo';
 import { registrarMidiaRecebida, anexarObjeto } from '@/lib/atendimento/repo';
 import { baixarMidiaEvolution, guardarMidia } from '@/lib/atendimento/midia';
+import { origemDoLead } from './origem';
 
 const MAX_RESUMO = 500;
 
@@ -67,6 +68,8 @@ export async function processarWebhookComercial(body: WaWebhookBody): Promise<Re
   const baseTxt = evt.texto || (evt.temMidia ? `[${evt.tipoMidia ?? 'imagem'}]` : '');
   const trecho = baseTxt.length > MAX_RESUMO ? baseTxt.slice(0, MAX_RESUMO) + '…' : baseTxt;
   const nome = evt.pushName && evt.pushName.trim() ? evt.pushName.trim() : undefined;
+  // Origem pelos códigos da campanha (E1/E2/V1/V2) na primeira mensagem.
+  const { origem: origemLead } = origemDoLead(evt.texto);
 
   // ---------- Etapa 2a: identificar/criar o lead e registrar a mensagem recebida ----------
   let empresaId = 0;
@@ -91,19 +94,19 @@ export async function processarWebhookComercial(body: WaWebhookBody): Promise<Re
       await registrarInteracao({ empresa_id: empresaId || undefined, contato_id: contatoId, negocio_id: negocioId, canal: 'whatsapp', direcao: 'recebida', por: 'cliente', resumo: trecho });
     } else {
       // Contato conhecido, mas sem negócio aberto → nova oportunidade.
-      empresaId = existente.empresa_id ?? await upsertEmpresa({ nome_fantasia: nomeExibicao(evt), origem: 'atendimento', whatsapp: evt.numero });
+      empresaId = existente.empresa_id ?? await upsertEmpresa({ nome_fantasia: nomeExibicao(evt), origem: origemLead, whatsapp: evt.numero });
       if (!existente.empresa_id) await upsertContato({ empresa_id: empresaId, whatsapp: evt.numero });
-      negocioId = await criarNegocio({ empresa_id: empresaId, contato_id: contatoId, titulo: `Lead WhatsApp — ${nomeExibicao(evt)}`, etapa: 'Novo lead', origem: 'atendimento', criado_por: 'ia' });
+      negocioId = await criarNegocio({ empresa_id: empresaId, contato_id: contatoId, titulo: `Lead WhatsApp — ${nomeExibicao(evt)}`, etapa: 'Novo lead', origem: origemLead, criado_por: 'ia' });
       acao = 'nova_oportunidade';
-      await registrarInteracao({ empresa_id: empresaId, contato_id: contatoId, negocio_id: negocioId, canal: 'whatsapp', direcao: 'recebida', por: 'cliente', resumo: `Lead recebido pelo WhatsApp comercial (origem não identificada). ${trecho}` });
+      await registrarInteracao({ empresa_id: empresaId, contato_id: contatoId, negocio_id: negocioId, canal: 'whatsapp', direcao: 'recebida', por: 'cliente', resumo: `Lead recebido pelo WhatsApp comercial (${origemLead}). ${trecho}` });
     }
   } else {
     // Número novo → cria empresa + contato + negócio em "Novo lead".
-    empresaId = await upsertEmpresa({ nome_fantasia: nomeExibicao(evt), origem: 'atendimento', whatsapp: evt.numero });
+    empresaId = await upsertEmpresa({ nome_fantasia: nomeExibicao(evt), origem: origemLead, whatsapp: evt.numero });
     contatoId = await upsertContato({ empresa_id: empresaId, nome, whatsapp: evt.numero, principal: true });
-    negocioId = await criarNegocio({ empresa_id: empresaId, contato_id: contatoId, titulo: `Lead WhatsApp — ${nomeExibicao(evt)}`, etapa: 'Novo lead', origem: 'atendimento', criado_por: 'ia' });
+    negocioId = await criarNegocio({ empresa_id: empresaId, contato_id: contatoId, titulo: `Lead WhatsApp — ${nomeExibicao(evt)}`, etapa: 'Novo lead', origem: origemLead, criado_por: 'ia' });
     acao = 'novo_lead';
-    await registrarInteracao({ empresa_id: empresaId, contato_id: contatoId, negocio_id: negocioId, canal: 'whatsapp', direcao: 'recebida', por: 'cliente', resumo: `Lead recebido pelo WhatsApp comercial (origem não identificada). ${trecho}` });
+    await registrarInteracao({ empresa_id: empresaId, contato_id: contatoId, negocio_id: negocioId, canal: 'whatsapp', direcao: 'recebida', por: 'cliente', resumo: `Lead recebido pelo WhatsApp comercial (${origemLead}). ${trecho}` });
   }
 
   // ---------- Etapa 2a-bis: foto/mídia recebida (guarda no MinIO privado) ----------

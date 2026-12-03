@@ -33,6 +33,41 @@ async function evo(method: 'GET' | 'POST', pathname: string, body?: unknown): Pr
   }
 }
 
+// ---------------- Conexão da instância (QR / estado / webhook) ----------------
+// Só para o WhatsApp COMERCIAL (instância separada). Não toca no número do Henrique.
+
+/** Estado da conexão: 'open' (conectado), 'connecting', 'close' ou null (instância inexistente). */
+export async function estadoConexao(): Promise<{ status: number; state: string | null }> {
+  const { instance } = evoConfig();
+  const r = await evo('GET', `/instance/connectionState/${instance}`);
+  const d = r.data as { instance?: { state?: string }; state?: string } | null;
+  return { status: r.status, state: d?.instance?.state ?? d?.state ?? null };
+}
+
+/** Pede o QR para parear o número. Devolve o base64 do QR (e o pairing code, quando houver). */
+export async function conectarInstancia(): Promise<{ status: number; qrBase64: string | null; pairing: string | null }> {
+  const { instance } = evoConfig();
+  const r = await evo('GET', `/instance/connect/${instance}`);
+  const d = r.data as { base64?: string; pairingCode?: string; qrcode?: { base64?: string } } | null;
+  return { status: r.status, qrBase64: d?.base64 ?? d?.qrcode?.base64 ?? null, pairing: d?.pairingCode ?? null };
+}
+
+/** Cria a instância comercial se ainda não existir (idempotente: se já existe, a Evolution recusa e seguimos). */
+export async function criarInstancia(): Promise<{ status: number }> {
+  const { instance } = evoConfig();
+  const r = await evo('POST', `/instance/create`, { instanceName: instance, qrcode: true, integration: 'WHATSAPP-BAILEYS' });
+  return { status: r.status };
+}
+
+/** Aponta o webhook da instância comercial para a nossa URL (idempotente). Melhor-esforço. */
+export async function definirWebhook(webhookUrl: string): Promise<{ status: number }> {
+  const { instance } = evoConfig();
+  const r = await evo('POST', `/webhook/set/${instance}`, {
+    webhook: { enabled: true, url: webhookUrl, webhookByEvents: false, base64: true, events: ['MESSAGES_UPSERT'] },
+  });
+  return { status: r.status };
+}
+
 /** Envia uma mensagem de texto pelo WhatsApp comercial. Devolve o ID da mensagem (p/ não confundir o eco com um vendedor). */
 export async function enviarTexto(numero: string, texto: string): Promise<{ status: number; messageId?: string }> {
   const { instance } = evoConfig();
