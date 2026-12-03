@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { processarWebhookComercial } from '@/lib/agente/comercial';
-import type { WaWebhookBody } from '@/lib/agente/webhook';
+import { parseEventoWa, type WaWebhookBody } from '@/lib/agente/webhook';
+import { ehAdmin } from '@/lib/admin/identidade';
+import { processarAdmin } from '@/lib/admin/processar';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,6 +23,13 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    // ROTEADOR POR REMETENTE (infraestrutura): se for o número ADMIN autorizado, vai para o
+    // canal administrativo (ZAY), ISOLADO do comercial. Qualquer outro número → comercial (Luara).
+    const evt = parseEventoWa(body);
+    if (evt && !evt.ehGrupo && ehAdmin(evt.numero)) {
+      const ra = await processarAdmin(evt);
+      return NextResponse.json(ra);
+    }
     const r = await processarWebhookComercial(body);
     return NextResponse.json(r);
   } catch (e) {
