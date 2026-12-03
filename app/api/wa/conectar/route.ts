@@ -42,11 +42,19 @@ export async function GET(req: NextRequest) {
       : html('WhatsApp comercial não configurado', null, 'sem-config');
   }
 
-  // Garante o webhook apontando para cá (melhor-esforço; não derruba o fluxo se falhar).
+  // Garante o webhook apontando para o DOMÍNIO PÚBLICO (melhor-esforço; não derruba o fluxo se falhar).
+  // Atrás do proxy do EasyPanel, req.nextUrl.origin vem como localhost — por isso usamos o host
+  // encaminhado e NUNCA gravamos um host local (senão a Evolution entregaria em localhost).
   const secret = process.env.WA_WEBHOOK_SECRET?.trim();
-  const webhookUrl = `${req.nextUrl.origin}/api/wa/webhook${secret ? `?k=${secret}` : ''}`;
+  const publicBase = process.env.CRM_PUBLIC_URL?.trim().replace(/\/+$/, '');
+  const host = req.headers.get('x-forwarded-host') || req.headers.get('host') || req.nextUrl.host;
+  const proto = req.headers.get('x-forwarded-proto') || 'https';
+  const base = publicBase || (host && !/localhost|127\.0\.0\.1/.test(host) ? `${proto}://${host}` : '');
   let webhookStatus = 0;
-  try { webhookStatus = (await definirWebhook(webhookUrl)).status; } catch { /* segue */ }
+  if (base) {
+    const webhookUrl = `${base}/api/wa/webhook${secret ? `?k=${secret}` : ''}`;
+    try { webhookStatus = (await definirWebhook(webhookUrl)).status; } catch { /* segue */ }
+  }
 
   let { state } = await estadoConexao();
   if (state == null) {
