@@ -1,35 +1,34 @@
-// Autonomia — envio de alertas para o DONO, pelo WhatsApp pessoal da ZAY (número 8447 que já existe).
-// Usa a mesma Evolution API, mas a instância da ZAY (não a comercial). Credenciais só por variável de ambiente.
+// Autonomia — envio de alertas/briefings para o DONO pelo WhatsApp.
+// Reaproveita a instância COMERCIAL (truckfort-comercial), que já está conectada e testada,
+// e entrega no número ADMINISTRATIVO do Herik (ADMIN_WHATSAPP). O antigo número/instância
+// pessoal da ZAY (8447) foi perdido; ZAY_OWNER/EVOLUTION_INSTANCE_ZAY ficam só como override opcional.
+import { enviarTexto, evoConfigured } from '@/lib/agente/evolution';
 
-const TIMEOUT_MS = 20_000;
-
-export function autonomiaConfigurada(): boolean {
-  return !!(process.env.EVOLUTION_URL && process.env.EVOLUTION_KEY && process.env.EVOLUTION_INSTANCE_ZAY && process.env.ZAY_OWNER);
+/** Número do dono para onde vão os avisos: 1º de ADMIN_WHATSAPP, com ZAY_OWNER como fallback. */
+function donoNumero(): string {
+  const admin = (process.env.ADMIN_WHATSAPP || '')
+    .split(',')
+    .map((s: string) => s.replace(/\D/g, ''))
+    .filter(Boolean)[0];
+  if (admin) return admin;
+  return (process.env.ZAY_OWNER || '').replace(/\D/g, '');
 }
 
-/** Manda um texto para o dono no WhatsApp da ZAY. */
+export function autonomiaConfigurada(): boolean {
+  return evoConfigured() && !!donoNumero();
+}
+
+/** Manda um texto para o dono no WhatsApp (instância comercial → número administrativo). */
 export async function enviarAoDono(texto: string): Promise<{ ok: boolean; status?: number; erro?: string }> {
-  const url = (process.env.EVOLUTION_URL ?? '').replace(/\/+$/, '');
-  const key = process.env.EVOLUTION_KEY ?? '';
-  const instance = process.env.EVOLUTION_INSTANCE_ZAY ?? '';
-  const owner = process.env.ZAY_OWNER ?? '';
-  if (!url || !key || !instance || !owner) {
-    return { ok: false, erro: 'autonomia não configurada (EVOLUTION_URL/KEY, EVOLUTION_INSTANCE_ZAY, ZAY_OWNER)' };
+  const numero = donoNumero();
+  if (!evoConfigured() || !numero) {
+    return { ok: false, erro: 'autonomia não configurada (EVOLUTION_URL/KEY/INSTANCE_COMERCIAL + ADMIN_WHATSAPP)' };
   }
-  const number = owner.includes('@') ? owner : owner.replace(/\D/g, '');
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
   try {
-    const res = await fetch(`${url}/message/sendText/${encodeURIComponent(instance)}`, {
-      method: 'POST',
-      headers: { apikey: key, 'content-type': 'application/json' },
-      body: JSON.stringify({ number, text: texto }),
-      signal: ctl.signal,
-    });
-    return { ok: res.ok, status: res.status };
+    const r = await enviarTexto(numero, texto);
+    const ok = r.status >= 200 && r.status < 300;
+    return { ok, status: r.status, erro: ok ? undefined : `status ${r.status}` };
   } catch (e) {
     return { ok: false, erro: e instanceof Error ? e.message : 'falha no envio' };
-  } finally {
-    clearTimeout(timer);
   }
 }
