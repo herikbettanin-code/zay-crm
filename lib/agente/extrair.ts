@@ -26,7 +26,7 @@ export interface DemandaExtraida {
 
 const CATEGORIAS = ['bau_sider', 'bau_aluminio', 'carreta', 'peca', 'lona', 'reforma', 'equip_novo'];
 const UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
-const URGENCIAS = ['baixa', 'media', 'alta'];
+const URGENCIAS = ['baixa', 'media', 'alta'] as const;
 const CONDICOES = ['a_vista', 'consignacao', 'troca', 'financiamento'];
 const ESTADOS = ['novo', 'seminovo', 'usado'];
 
