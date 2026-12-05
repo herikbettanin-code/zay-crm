@@ -17,6 +17,11 @@ export function vozConfigurada(): boolean {
   return !!(k && m && v && VOICE_ID_RE.test(v));
 }
 
+/** Só transcrição (STT) precisa apenas da chave — usada no comercial (Luara ouve, mas NUNCA fala). */
+export function sttConfigurada(): boolean {
+  return !!process.env.ELEVENLABS_API_KEY?.trim();
+}
+
 function key(): string {
   const k = process.env.ELEVENLABS_API_KEY?.trim();
   if (!k) throw new Error('ELEVENLABS_API_KEY não configurada');

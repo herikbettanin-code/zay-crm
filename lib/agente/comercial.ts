@@ -13,8 +13,9 @@ import { claudeConfigured } from './claude';
 import { extrairDemanda, demandaUtil, valePenaExtrair } from './extrair';
 import { upsertItemDemanda, notificarMatchesQualificados, demandaDoNegocio } from '@/lib/comercial/repo';
 import { registrarMidiaRecebida, anexarObjeto } from '@/lib/atendimento/repo';
-import { baixarMidiaEvolution, guardarMidia } from '@/lib/atendimento/midia';
+import { baixarMidiaEvolution, guardarMidia, type MidiaBaixada } from '@/lib/atendimento/midia';
 import { origemDoLead } from './origem';
+import { sttConfigurada, transcrever } from '@/lib/voz/elevenlabs';
 
 const MAX_RESUMO = 500;
 
@@ -65,11 +66,25 @@ export async function processarWebhookComercial(body: WaWebhookBody): Promise<Re
   });
   if (!nova) return { ok: true, acao: 'ignorado', motivo: 'mensagem repetida' };
 
-  const baseTxt = evt.texto || (evt.temMidia ? `[${evt.tipoMidia ?? 'imagem'}]` : '');
+  // Mídia: baixa UMA vez (reusada para transcrição e para guardar no MinIO).
+  let midiaBaixada: MidiaBaixada | null = null;
+  if (evt.temMidia) midiaBaixada = await baixarMidiaEvolution(evt.messageId, evt.remoteJid).catch(() => null);
+
+  // ÁUDIO do lead: a Luara OUVE (transcreve) e trata como texto. A resposta é SEMPRE por texto — nunca por voz.
+  let texto = evt.texto;
+  if (!texto && evt.tipoMidia === 'audio' && midiaBaixada && sttConfigurada()) {
+    try {
+      texto = await transcrever(new Uint8Array(midiaBaixada.bytes), midiaBaixada.mime || 'audio/ogg');
+    } catch (e) {
+      console.error('[comercial] transcrição do áudio do lead falhou:', e);
+    }
+  }
+
+  const baseTxt = texto || (evt.temMidia ? `[${evt.tipoMidia ?? 'imagem'}]` : '');
   const trecho = baseTxt.length > MAX_RESUMO ? baseTxt.slice(0, MAX_RESUMO) + '…' : baseTxt;
   const nome = evt.pushName && evt.pushName.trim() ? evt.pushName.trim() : undefined;
-  // Origem pelos códigos da campanha (E1/E2/V1/V2) na primeira mensagem.
-  const { origem: origemLead } = origemDoLead(evt.texto);
+  // Origem pelos códigos da campanha (E1/E2/V1/V2) na primeira mensagem (texto ou áudio transcrito).
+  const { origem: origemLead } = origemDoLead(texto);
 
   // ---------- Etapa 2a: identificar/criar o lead e registrar a mensagem recebida ----------
   let empresaId = 0;
@@ -115,7 +130,7 @@ export async function processarWebhookComercial(body: WaWebhookBody): Promise<Re
   if (evt.temMidia) {
     try {
       const iaId = await registrarMidiaRecebida({ negocioId, contatoId, empresaId: empresaId || undefined, tipo: evt.tipoMidia ?? 'imagem' });
-      const midia = await baixarMidiaEvolution(evt.messageId, evt.remoteJid);
+      const midia = midiaBaixada; // já baixada acima (reuso, sem baixar de novo)
       if (midia) {
         const objeto = await guardarMidia(negocioId, iaId, midia);
         await anexarObjeto(iaId, objeto, midia.mime, evt.tipoMidia ?? 'imagem');
@@ -128,10 +143,10 @@ export async function processarWebhookComercial(body: WaWebhookBody): Promise<Re
   // ---------- Etapa 2b: responder o cliente ----------
   // Só responde a mensagens de TEXTO, se um vendedor NÃO assumiu e o WhatsApp comercial está configurado.
   let respondido = false;
-  if (!atendimentoHumano && evoConfigured() && evt.texto) {
+  if (!atendimentoHumano && evoConfigured() && texto) {
     try {
       const hist = (await historicoNegocio(negocioId)) as HistItem[];
-      const resposta = await gerarRespostaComercial({ nome, mensagem: evt.texto, historico: hist });
+      const resposta = await gerarRespostaComercial({ nome, mensagem: texto, historico: hist });
       if (resposta) {
         const env = await enviarTexto(evt.numero, resposta);
         // Registra o id da mensagem que a ZAY enviou, pra o "eco" dela no webhook não ser confundido com um vendedor.
@@ -150,14 +165,14 @@ export async function processarWebhookComercial(body: WaWebhookBody): Promise<Re
   // ---------- Etapa 2c: extrair a demanda estruturada e cruzar ----------
   // Roda DEPOIS de responder (não atrasa o cliente). Nunca quebra o fluxo.
   // Só quando um vendedor não assumiu a conversa e o Claude está configurado.
-  if (!atendimentoHumano && claudeConfigured() && valePenaExtrair(evt.texto)) {
+  if (!atendimentoHumano && claudeConfigured() && valePenaExtrair(texto)) {
     try {
       // Não gasta mais IA depois que o negócio saiu da fase de coleta.
       const atual = await demandaDoNegocio(negocioId);
       const faseColeta = !atual || !['direcionado', 'negociacao', 'ganho', 'perdido'].includes(atual.status);
       if (faseColeta) {
         const histAtual = (await historicoNegocio(negocioId)) as HistItem[];
-        const demanda = await extrairDemanda({ mensagem: evt.texto, historico: histAtual });
+        const demanda = await extrairDemanda({ mensagem: texto, historico: histAtual });
         if (demandaUtil(demanda)) {
           const item = await upsertItemDemanda({
             empresa_id: empresaId || undefined, contato_id: contatoId, negocio_id: negocioId, demanda,
