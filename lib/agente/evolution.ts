@@ -89,3 +89,25 @@ export async function enviarMidia(
   const data = r.data as { key?: { id?: string } } | null;
   return { status: r.status, messageId: data?.key?.id };
 }
+
+/** Baixa a mídia de uma mensagem (ex.: áudio) em base64, usando a chave da mensagem. Só leitura. */
+export async function obterBase64Midia(
+  chave: { id: string; remoteJid?: string; fromMe?: boolean },
+): Promise<{ status: number; base64: string | null; mimetype: string | null }> {
+  const { instance } = evoConfig();
+  const r = await evo('POST', `/chat/getBase64FromMediaMessage/${instance}`, {
+    message: { key: { id: chave.id, remoteJid: chave.remoteJid, fromMe: !!chave.fromMe } },
+    convertToMp4: false,
+  });
+  const d = r.data as { base64?: string; mimetype?: string } | null;
+  return { status: r.status, base64: d?.base64 ?? null, mimetype: d?.mimetype ?? null };
+}
+
+/** Envia um áudio (nota de voz / PTT) pelo WhatsApp comercial, em base64. Devolve o ID da mensagem. */
+export async function enviarAudio(numero: string, base64: string): Promise<{ status: number; messageId?: string }> {
+  const { instance } = evoConfig();
+  const n = (numero ?? '').replace(/\D/g, '');
+  const r = await evo('POST', `/message/sendWhatsAppAudio/${instance}`, { number: n, audio: base64 });
+  const data = r.data as { key?: { id?: string } } | null;
+  return { status: r.status, messageId: data?.key?.id };
+}
