@@ -7,8 +7,11 @@
 import { chromium, type Browser, type BrowserContext } from 'playwright-core';
 import { lookup } from 'node:dns/promises';
 
-const HOST = (process.env.PIX_WORKER_HOST || 'rdtruck_pix-worker').trim();
-const PORT = (process.env.PIX_WORKER_CDP_PORT || '9222').trim();
+// tasks.<serviço> resolve o IP REAL do container (não o VIP do Swarm, que não expõe a 9223).
+// A 9223 é o encaminhador TCP do worker (0.0.0.0:9223 → 127.0.0.1:9222), pois o CDP do Chrome
+// só escuta em localhost. O cabeçalho Host precisa ser IP (o CDP rejeita nomes) — por isso resolvemos.
+const HOST = (process.env.PIX_WORKER_HOST || 'tasks.rdtruck_pix-worker').trim();
+const PORT = (process.env.PIX_WORKER_CDP_PORT || '9223').trim();
 const IP_FIXO = (process.env.PIX_WORKER_IP || '').trim(); // opcional: trava o IP se o DNS falhar
 
 const ehIp = (s: string) => /^\d{1,3}(\.\d{1,3}){3}$/.test(s);
