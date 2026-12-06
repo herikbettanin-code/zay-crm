@@ -63,17 +63,30 @@ async function coletarRotulos(page: Page): Promise<string[]> {
   } catch { return []; }
 }
 
-/** Clica um botão por texto, SÓ se o texto não for de pagamento. Devolve true se clicou. */
+/**
+ * Clica um rótulo por texto, SÓ se não for de pagamento. A Meta usa muito <div role> e <div> clicável,
+ * então tenta botão → link → texto (div/span). Devolve true se clicou.
+ */
 async function clicarBotao(page: Page, re: RegExp, timeout = 12000): Promise<boolean> {
   if (BLOQUEADOS.test(re.source)) return false;
-  const alvo = page.getByRole('button', { name: re }).first();
-  try {
-    await alvo.waitFor({ state: 'visible', timeout });
-    const txt = (await alvo.textContent({ timeout: 1000 }).catch(() => '')) || '';
-    if (BLOQUEADOS.test(txt)) return false;
-    await alvo.click({ timeout: 4000 });
-    return true;
-  } catch { return false; }
+  const limite = Date.now() + timeout;
+  const candidatos = [
+    page.getByRole('button', { name: re }),
+    page.getByRole('link', { name: re }),
+    page.getByText(re),
+  ];
+  for (const loc of candidatos) {
+    const alvo = loc.first();
+    const restante = Math.max(1500, limite - Date.now());
+    try {
+      await alvo.waitFor({ state: 'visible', timeout: restante });
+      const txt = (await alvo.textContent({ timeout: 1000 }).catch(() => '')) || '';
+      if (BLOQUEADOS.test(txt)) continue;
+      await alvo.click({ timeout: 4000 });
+      return true;
+    } catch { /* tenta o próximo seletor */ }
+  }
+  return false;
 }
 
 /** Gancho que captura o texto passado a clipboard.writeText (o código Pix). */
@@ -170,11 +183,11 @@ export async function gerarPixMeta(
       return await falha('sessão', 'A sessão da Meta caiu (voltou para login). Preciso de nova autenticação.');
     }
 
-    // 2) Adicionar fundos.
-    if (!(await clicarBotao(page, /adicionar fundos|adicionar dinheiro|add (funds|money)/i))) {
-      return await falha('adicionar fundos', 'Não encontrei o botão "Adicionar fundos".');
+    // 2) Adicionar saldo (rótulo real da Meta; é um <div> clicável, não <button>).
+    if (!(await clicarBotao(page, /adicionar saldo|adicionar fundos|adicionar dinheiro|add (funds|money|balance)/i))) {
+      return await falha('adicionar saldo', 'Não encontrei o botão "Adicionar saldo".');
     }
-    await page.waitForTimeout(2800);
+    await page.waitForTimeout(3000);
 
     // 3) Selecionar PIX (obrigatório — o cartão vem por padrão).
     const pixOpt = page.getByText(/\bpix\b/i).first();
