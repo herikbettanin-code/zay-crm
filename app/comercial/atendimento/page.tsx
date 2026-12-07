@@ -6,10 +6,5 @@ export const dynamic = 'force-dynamic';
 
 export default async function AtendimentoPage() {
   await exigirAreaPagina('atendimento');
-  return (
-    <>
-      <header className="crm-head"><h1>Atendimento</h1></header>
-      <Chat />
-    </>
-  );
+  return <div className="at-page"><Chat /></div>;
 }
