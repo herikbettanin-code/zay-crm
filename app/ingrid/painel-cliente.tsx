@@ -10,7 +10,7 @@ const brlK = (v: number) => (v >= 1000 ? `R$ ${Math.round(v / 1000)}k` : `R$ ${M
 const pad2 = (x: number) => String(x).padStart(2, '0');
 const MESES = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
-type View = 'geral' | 'empresas' | 'movimentacoes' | 'calendario' | 'metas' | 'chat';
+type View = 'geral' | 'empresas' | 'movimentacoes' | 'calendario' | 'metas' | 'plano' | 'chat';
 interface Msg { de: 'herik' | 'ingrid'; texto: string }
 
 const CLS: Record<string, string> = {
@@ -42,6 +42,7 @@ export default function PainelCliente({ dados }: { dados: DadosPainel }) {
     { v: 'movimentacoes', label: 'Movimentações' },
     { v: 'calendario', label: 'Calendário' },
     { v: 'metas', label: 'Metas' },
+    { v: 'plano', label: 'Plano de ação' },
     { v: 'chat', label: 'Chat Ingrid' },
   ];
 
@@ -61,7 +62,6 @@ export default function PainelCliente({ dados }: { dados: DadosPainel }) {
           {NAV.map((n) => (
             <button key={n.v} className={`nav ${view === n.v ? 'ativo' : ''}`} onClick={() => irPara(n.v)}>{n.label}</button>
           ))}
-          <button className="nav off" disabled>Plano de ação <i>em breve</i></button>
         </nav>
 
         <main className="main">
@@ -70,6 +70,7 @@ export default function PainelCliente({ dados }: { dados: DadosPainel }) {
           {view === 'movimentacoes' && <Movimentacoes dados={dados} />}
           {view === 'calendario' && <Calendario dados={dados} />}
           {view === 'metas' && <Metas dados={dados} />}
+          {view === 'plano' && <PlanoAcao dados={dados} />}
           {view === 'chat' && <Chat />}
           <footer className="ft">Ingrid · departamento interno da ZAY · dados ao vivo do banco · {dados.mes}/{dados.ano}</footer>
         </main>
@@ -341,6 +342,51 @@ function Metas({ dados }: { dados: DadosPainel }) {
   );
 }
 
+/* ---------- PLANO DE AÇÃO ---------- */
+const PRIO_TAG: Record<string, string> = { alta: 'crit', media: 'projetado', baixa: 'informado' };
+const PRIO_LBL: Record<string, string> = { alta: 'alta', media: 'média', baixa: 'baixa' };
+const STATUS_TAG: Record<string, string> = { feito: 'confirmado', andamento: 'previsto', pendente: 'informado' };
+const STATUS_LBL: Record<string, string> = { feito: 'feito', andamento: 'em andamento', pendente: 'pendente' };
+
+function PlanoAcao({ dados }: { dados: DadosPainel }) {
+  const plano = dados.plano;
+  if (!plano || !plano.length) {
+    return <section><div className="sh"><h2>Plano de ação</h2><span className="ln" /></div><div className="card muted">Sem plano cadastrado ainda.</div></section>;
+  }
+  const totalAcoes = plano.reduce((s, n) => s + n.acoes.length, 0);
+  const feitas = plano.reduce((s, n) => s + n.acoes.filter((a) => a.status === 'feito').length, 0);
+  return (
+    <section>
+      <div className="sh"><h2>Plano de ação</h2><span className="ln" /></div>
+      <div className="note" style={{ marginTop: 0, marginBottom: 14 }}>
+        Dezembro é preparação, janeiro é execução. {feitas} de {totalAcoes} ações concluídas. A Ingrid cobra as prioridades em aberto.
+      </div>
+      <div className="planogrid">
+        {plano.map((n) => (
+          <div className="card plano" key={n.negocio}>
+            <div className="planohd">{n.nome}</div>
+            {n.foco && <div className="l2"><span>Foco</span><b className="pf">{n.foco}</b></div>}
+            {n.gargalo && <div className="l2"><span>Gargalo</span><b className="pf">{n.gargalo}</b></div>}
+            {n.metaDez && <div className="l2"><span>Meta dez</span><b className="pf">{n.metaDez}</b></div>}
+            <ul className="acoes">
+              {n.acoes.map((a) => (
+                <li key={a.id} className={a.status === 'feito' ? 'ok' : ''}>
+                  <span className="atxt">{a.acao}</span>
+                  <span className="ameta">
+                    <span className={`tag ${PRIO_TAG[a.prioridade] ?? 'informado'}`}>{PRIO_LBL[a.prioridade] ?? a.prioridade}</span>
+                    {a.prazo && <span className="aprazo">{a.prazo}</span>}
+                    <span className={`tag ${STATUS_TAG[a.status] ?? 'informado'}`}>{STATUS_LBL[a.status] ?? a.status}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /* ---------- CHAT ---------- */
 function Chat() {
   const [msgs, setMsgs] = useState<Msg[]>([
@@ -494,6 +540,19 @@ section{margin-bottom:28px}
 .st{width:8px;height:8px;border-radius:50%}.st.on{background:var(--good)}.st.off{background:var(--faint)}
 .l2{display:flex;justify-content:space-between;font-size:.82rem;color:var(--muted);margin-top:4px}
 .l2 b{color:var(--fg);font-variant-numeric:tabular-nums}
+.planogrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media(max-width:820px){.planogrid{grid-template-columns:1fr}}
+.card.plano{display:flex;flex-direction:column}
+.planohd{font-size:1rem;font-weight:600;margin-bottom:10px}
+.plano .l2{align-items:flex-start;gap:16px}
+.plano .l2 span{flex:0 0 64px}
+.plano b.pf{color:var(--fg);font-weight:400;text-align:right;font-variant-numeric:normal}
+.acoes{list-style:none;margin:12px 0 0;padding:12px 0 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
+.acoes li{display:flex;flex-direction:column;gap:6px}
+.acoes li.ok .atxt{color:var(--muted);text-decoration:line-through}
+.atxt{font-size:.86rem;line-height:1.3}
+.ameta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.aprazo{font-size:.7rem;color:var(--faint);font-variant-numeric:tabular-nums}
 .note{font-size:.74rem;color:var(--faint);margin-top:8px}
 .debt{display:flex;flex-direction:column;gap:12px}
 .debt .d{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}

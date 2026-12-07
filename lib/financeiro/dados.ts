@@ -3,6 +3,7 @@
 import { query, one } from '@/lib/db';
 import { resumoCompromissos } from './recorrencias';
 import { resumoMetas } from './metas';
+import { resumoPlano } from './plano';
 
 const brl = (v: number | null | undefined): string =>
   v == null ? '—' : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -73,6 +74,8 @@ export async function resumoFinanceiro(): Promise<string> {
     if (compromissos) linhas.push(compromissos);
     const metas = await resumoMetas().catch(() => '');
     if (metas) linhas.push(metas);
+    const plano = await resumoPlano().catch(() => '');
+    if (plano) linhas.push(plano);
     return linhas.join('\n');
   } catch (e) {
     return `Financeiro: não consegui consultar a base agora (${e instanceof Error ? e.message : 'falha'}).`;

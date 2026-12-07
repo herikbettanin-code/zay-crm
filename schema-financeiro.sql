@@ -231,3 +231,61 @@ INSERT INTO fin_movimentacoes (negocio, direcao, categoria, valor, classificacao
   ('pessoal','despesa','assinaturas',300,'projetada','diagnostico','Assinaturas gerais','2026-12-01','diag:desp:assinaturas'),
   ('pessoal','despesa','familia',3000,'projetada','diagnostico','Compromissos familiares','2026-12-01','diag:desp:familia')
 ON CONFLICT (chave_unica) DO NOTHING;
+
+-- ======================================================================
+-- PLANO DE AÇÃO (view "Plano de ação" do painel Ingrid). Tudo do banco.
+-- Dois níveis: contexto por negócio (foco/gargalo/meta de dezembro) e
+-- a lista de ações com prioridade, prazo e status. A Ingrid lê e cobra.
+-- ======================================================================
+CREATE TABLE IF NOT EXISTS fin_plano_negocio (
+  negocio    TEXT PRIMARY KEY,
+  nome       TEXT NOT NULL,
+  foco       TEXT,
+  gargalo    TEXT,
+  meta_dez   TEXT,
+  ordem      INT NOT NULL DEFAULT 100
+);
+
+CREATE TABLE IF NOT EXISTS fin_plano_acao (
+  id          SERIAL PRIMARY KEY,
+  negocio     TEXT NOT NULL REFERENCES fin_plano_negocio(negocio) ON DELETE CASCADE,
+  acao        TEXT NOT NULL,
+  prioridade  TEXT NOT NULL DEFAULT 'media',   -- alta | media | baixa
+  prazo       TEXT,                            -- ex.: dez/2026, jan/2027
+  status      TEXT NOT NULL DEFAULT 'pendente',-- pendente | andamento | feito
+  ordem       INT NOT NULL DEFAULT 100,
+  chave_unica TEXT UNIQUE
+);
+CREATE INDEX IF NOT EXISTS idx_plano_acao_neg ON fin_plano_acao (negocio, ordem);
+
+-- Contexto por negócio (plano inicial aprovado 07/12/2026).
+INSERT INTO fin_plano_negocio (negocio, nome, foco, gargalo, meta_dez, ordem) VALUES
+  ('rdtruck','RD Truck (motor)','Comprar abaixo do mercado e girar rápido.','Capital de giro e tempo entre compra e venda.','Comprar +1 equipamento e montar pipeline para 5+ em janeiro.',1),
+  ('infoprodutos','Infoprodutos (HDigital)','Reativar campanhas e validar ROAS antes de escalar.','CAC / ROAS.','Religar campanhas e medir o ROAS real.',2),
+  ('fisicos','Produtos físicos (HDigital)','Avaliar o estoque Metafoco antes de anunciar.','Regularização e margem real.','Avaliar estoque e definir o que anunciar.',3),
+  ('ml_truckfort','ML Truckfort','Levantar margens reais e participação.','Margem e posicionamento dos anúncios.','Mapear margens e identificar produtos rentáveis.',4),
+  ('um','UM Entretenimento','Autossuficiência: cobrir os R$ 10k/mês de custo.','Precisa cobrir os custos antes de gerar renda pessoal.','Prospectar shows e publicidade para cobrir o custo.',5),
+  ('divida','Dívida 20%/mês (ralo)','Prioridade absoluta: quitar com a Sony.','Juros de 20%/mês corroem o caixa.','Negociar/iniciar a quitação com a Sony.',6)
+ON CONFLICT (negocio) DO NOTHING;
+
+-- Ações iniciais.
+INSERT INTO fin_plano_acao (negocio, acao, prioridade, prazo, status, ordem, chave_unica) VALUES
+  ('rdtruck','Validar o lucro real por equipamento','alta','dez/2026','pendente',1,'plano:rdtruck:lucro-equip'),
+  ('rdtruck','Usar o Espião (Agency) para achar oportunidades de compra','alta','dez/2026','pendente',2,'plano:rdtruck:espiao'),
+  ('rdtruck','Comprar +1 equipamento e montar pipeline para 5+ em janeiro','alta','dez/2026','pendente',3,'plano:rdtruck:pipeline'),
+  ('rdtruck','Integrar CRM/comercial para compradores e vendedores','media','jan/2027','pendente',4,'plano:rdtruck:crm'),
+  ('infoprodutos','Reativar as campanhas','alta','dez/2026','pendente',1,'plano:info:reativar'),
+  ('infoprodutos','Validar o ROAS antes de escalar','alta','dez/2026','pendente',2,'plano:info:roas'),
+  ('infoprodutos','Melhorar oferta, página e criativo','media','dez/2026','pendente',3,'plano:info:oferta'),
+  ('infoprodutos','Automatizar entrega e atendimento','media','jan/2027','pendente',4,'plano:info:automacao'),
+  ('fisicos','Avaliar o estoque Metafoco: validade, regularização e margem','alta','dez/2026','pendente',1,'plano:fisicos:estoque'),
+  ('fisicos','Pesquisar produtos via Agency','media','dez/2026','pendente',2,'plano:fisicos:pesquisa'),
+  ('fisicos','Anunciar no Mercado Livre + TikTok Shop','media','jan/2027','pendente',3,'plano:fisicos:anuncios'),
+  ('ml_truckfort','Levantar margens reais e participação','alta','dez/2026','pendente',1,'plano:ml:margens'),
+  ('ml_truckfort','Melhorar anúncios e posicionamento','media','dez/2026','pendente',2,'plano:ml:anuncios'),
+  ('ml_truckfort','Identificar os produtos mais rentáveis','media','jan/2027','pendente',3,'plano:ml:rentaveis'),
+  ('um','Prospectar shows','alta','dez/2026','pendente',1,'plano:um:shows'),
+  ('um','Prospectar publicidade para cobrir os R$ 10k/mês','alta','dez/2026','pendente',2,'plano:um:publicidade'),
+  ('um','Contar renda pessoal só após custos e participações','baixa','jan/2027','pendente',3,'plano:um:renda-apos-custos'),
+  ('divida','Quitar a dívida com a Sony (cada R$ 12k libera ~R$ 2,4k/mês)','alta','dez/2026','pendente',1,'plano:divida:quitar')
+ON CONFLICT (chave_unica) DO NOTHING;
