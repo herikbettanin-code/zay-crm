@@ -71,3 +71,17 @@ INSERT INTO crm_convites (token, usuario_id, expira_em)
 SELECT 'eLymEc8GzFFLvykQPOVjEVNBpZMaClQb', u.id, now() + interval '30 days'
 FROM crm_usuarios u WHERE u.login='henrique'
 ON CONFLICT (token) DO NOTHING;
+
+-- -------- Estado de leitura das conversas (não lidas estilo WhatsApp) --------
+-- POR USUÁRIO (0 = administrador pela senha-mestra). Guarda até quando cada um já leu.
+-- Não lidas = mensagens do cliente posteriores a ultima_lida_em. Separado do status de
+-- atendimento (IA/vendedor). A IA nunca marca como lido; só a visualização do vendedor marca.
+CREATE TABLE IF NOT EXISTS crm_leitura (
+  usuario_id       BIGINT NOT NULL,       -- 0 = admin
+  negocio_id       BIGINT NOT NULL REFERENCES negocios(id) ON DELETE CASCADE,
+  ultima_lida_em   TIMESTAMPTZ,
+  marcada_nao_lida BOOLEAN NOT NULL DEFAULT FALSE,
+  atualizado_em    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (usuario_id, negocio_id)
+);
+CREATE INDEX IF NOT EXISTS idx_crm_leitura_user ON crm_leitura (usuario_id);

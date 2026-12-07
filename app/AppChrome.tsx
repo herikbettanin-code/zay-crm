@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 
@@ -30,6 +30,20 @@ function ehTelaLimpa(path: string): boolean {
 export default function AppChrome({ logado, nome, areas, children }: { logado: boolean; nome: string; areas: string[]; children: React.ReactNode }) {
   const path = usePathname() || '/';
   const [aberto, setAberto] = useState(false);
+  const [naoLidas, setNaoLidas] = useState(0);
+  const temAtend = areas.includes('atendimento');
+
+  // Badge de conversas não lidas no menu Atendimento (atualiza sozinho).
+  useEffect(() => {
+    if (!temAtend) return;
+    let vivo = true;
+    const carregar = async () => {
+      try { const r = await fetch('/comercial/atendimento/naolidas', { cache: 'no-store' }); const d = await r.json(); if (vivo && d.ok) setNaoLidas(d.total || 0); } catch { /* silencioso */ }
+    };
+    carregar();
+    const t = setInterval(carregar, 15000);
+    return () => { vivo = false; clearInterval(t); };
+  }, [temAtend, path]);
 
   if (ehTelaLimpa(path)) return <>{children}</>;
 
@@ -56,7 +70,7 @@ export default function AppChrome({ logado, nome, areas, children }: { logado: b
         <div className="crm-brand"><span className="crm-logo">TRUCKFORT</span><span className="crm-sub">CRM comercial</span></div>
         <nav className="crm-nav">
           {permitidos.map((n) => n.href
-            ? <Link key={n.area} href={n.href} className={`crm-item ${n.href === ativo ? 'on' : ''}`}>{n.label}</Link>
+            ? <Link key={n.area} href={n.href} className={`crm-item ${n.href === ativo ? 'on' : ''}`}>{n.label}{n.area === 'atendimento' && naoLidas > 0 ? <span className="crm-badge">{naoLidas}</span> : null}</Link>
             : <span key={n.area} className="crm-item off">{n.label}<i>em breve</i></span>)}
         </nav>
         {logado && (

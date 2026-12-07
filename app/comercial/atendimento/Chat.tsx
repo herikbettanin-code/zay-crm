@@ -9,7 +9,10 @@ interface ConversaResumo {
   negocio_id: number; titulo: string; contato: string | null; whatsapp: string | null;
   empresa: string | null; atendimento_humano: boolean; ultima_msg: string | null;
   ultima_por: string | null; ultima_em: string | null; ultima_tem_anexo: boolean;
+  nao_lidas: number; marcada_nao_lida: boolean;
 }
+type Filtro = 'todas' | 'nao_lidas' | 'ia' | 'vendedor';
+const estaNaoLida = (c: ConversaResumo) => c.nao_lidas > 0 || c.marcada_nao_lida;
 interface Mensagem { id: number; por: string; direcao: string | null; resumo: string | null; criado_em: string; anexo_url: string | null; anexo_tipo: string | null }
 interface Demanda { papel?: string; categoria?: string; comprimento_m?: string; estado?: string; preco_min?: number; preco_max?: number; preco_pedido?: number; regiao_uf?: string; regiao_cidade?: string; urgencia?: string; status?: string; verificado?: boolean }
 interface Oportunidade { situacao: string; score: number; comprador: string | null; vendedor: string | null; justificativa: string | null; faltando: string | null; proxima_acao: string | null }
@@ -34,6 +37,7 @@ export default function Chat() {
   const [enviando, setEnviando] = useState(false);
   const [novas, setNovas] = useState(false);
   const [lightbox, setLightbox] = useState<string | null>(null);
+  const [filtro, setFiltro] = useState<Filtro>('todas');
 
   const msgsRef = useRef<HTMLDivElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -141,16 +145,28 @@ export default function Chat() {
       {/* LISTA */}
       <aside className="at-lista">
         <div className="at-cab"><b>Conversas</b></div>
-        {conversas.length === 0 ? <p className="at-vazio">Nenhuma conversa ainda.</p> : conversas.map((c) => (
-          <button key={c.negocio_id} className={`at-item ${sel === c.negocio_id ? 'sel' : ''}`} onClick={() => setSel(c.negocio_id)}>
-            <div className="at-item-top">
-              <span className="at-nome">{c.contato || c.whatsapp || 'Sem nome'}</span>
-              <span className={`at-tag ${c.atendimento_humano ? 'hum' : 'ia'}`}>{c.atendimento_humano ? 'Vendedor' : 'IA'}</span>
-            </div>
-            <div className="at-prev">{c.ultima_tem_anexo ? '📷 ' : ''}{(c.ultima_msg || '').slice(0, 48) || '—'}</div>
-            <div className="at-hora">{hora(c.ultima_em)}</div>
-          </button>
-        ))}
+        <div className="at-filtros">
+          {([['todas', 'Todas'], ['nao_lidas', 'Não lidas'], ['ia', 'IA'], ['vendedor', 'Vendedor']] as [Filtro, string][]).map(([f, rot]) => (
+            <button key={f} className={`at-fchip ${filtro === f ? 'on' : ''}`} onClick={() => setFiltro(f)}>{rot}</button>
+          ))}
+        </div>
+        {(() => {
+          const lista = conversas.filter((c) => filtro === 'todas' ? true : filtro === 'nao_lidas' ? estaNaoLida(c) : filtro === 'ia' ? !c.atendimento_humano : c.atendimento_humano);
+          if (lista.length === 0) return <p className="at-vazio">Nenhuma conversa{filtro !== 'todas' ? ' neste filtro' : ''}.</p>;
+          return lista.map((c) => (
+            <button key={c.negocio_id} className={`at-item ${sel === c.negocio_id ? 'sel' : ''} ${estaNaoLida(c) ? 'nl' : ''}`} onClick={() => setSel(c.negocio_id)}>
+              <div className="at-item-top">
+                <span className="at-nome">{c.contato || c.whatsapp || 'Sem nome'}</span>
+                <span className="at-dir">
+                  {c.nao_lidas > 0 ? <span className="at-badge">{c.nao_lidas}</span> : c.marcada_nao_lida ? <span className="at-badge dot" /> : null}
+                  <span className={`at-tag ${c.atendimento_humano ? 'hum' : 'ia'}`}>{c.atendimento_humano ? 'Vendedor' : 'IA'}</span>
+                </span>
+              </div>
+              <div className="at-prev">{c.ultima_tem_anexo ? '📷 ' : ''}{(c.ultima_msg || '').slice(0, 48) || '—'}</div>
+              <div className="at-hora">{hora(c.ultima_em)}</div>
+            </button>
+          ));
+        })()}
       </aside>
 
       {/* THREAD */}
@@ -165,6 +181,7 @@ export default function Chat() {
               </div>
               <div className="at-acoes">
                 <span className={`at-tag ${conv.atendimento === 'vendedor' ? 'hum' : 'ia'}`}>{conv.atendimento === 'vendedor' ? 'Vendedor' : 'ZAY (IA)'}</span>
+                <button className="at-btn" title="Marcar como não lida" onClick={async () => { const id = conv.negocio.id; if (await acao({ acao: 'marcar_nao_lida', negocio_id: id })) { voltarLista(); carregarLista(); } }}>Não lida</button>
                 {conv.atendimento === 'vendedor'
                   ? <button className="at-btn devolver" onClick={async () => { if (await acao({ acao: 'devolver', negocio_id: conv.negocio.id })) carregarConversa(conv.negocio.id); }}>Devolver à IA</button>
                   : <button className="at-btn assumir" onClick={async () => { if (await acao({ acao: 'assumir', negocio_id: conv.negocio.id })) carregarConversa(conv.negocio.id); }}>Assumir</button>}
@@ -258,6 +275,14 @@ export default function Chat() {
         .at-hora{color:var(--silver);font-size:11px;margin-top:2px}
         .at-tag{font-size:11px;padding:1px 7px;border-radius:999px;white-space:nowrap}
         .at-tag.ia{background:var(--bord-soft);color:var(--bord)}.at-tag.hum{background:#ecfdf5;color:#059669}
+        .at-filtros{display:flex;gap:6px;padding:8px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap;position:sticky;top:48px;background:#fff;z-index:1}
+        .at-fchip{font-size:12px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 10px;cursor:pointer;color:var(--steel)}
+        .at-fchip.on{background:var(--bord);color:#fff;border-color:var(--bord)}
+        .at-dir{display:flex;align-items:center;gap:6px}
+        .at-badge{background:var(--bord);color:#fff;border-radius:999px;min-width:18px;height:18px;font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;padding:0 5px}
+        .at-badge.dot{min-width:10px;width:10px;height:10px;padding:0}
+        .at-item.nl .at-nome{font-weight:800}
+        .at-item.nl .at-prev{color:var(--ink);font-weight:600}
         .at-vazio{color:var(--silver);padding:16px;font-size:13px}
         .at-placeholder{margin:auto;color:var(--silver)}
         .at-thead{display:flex;align-items:center;gap:10px;padding:12px 16px;background:#fff;border-bottom:1px solid var(--line)}

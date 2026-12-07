@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Funil comercial — mockup</title>
+<style>
+  :root{--bg:#f6f7f9;--surface:#fff;--line:#e3e7eb;--ink:#1b2127;--steel:#6b7685;--silver:#aab4bf;--bord:#7a1f2b;--bord-dark:#5c1720;--bord-soft:#f4e9ea}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+  .aviso{background:#fff8e6;border-bottom:1px solid #f0e2b8;color:#8a6d1a;padding:8px 16px;font-size:13px;text-align:center}
+  .crm{display:flex;min-height:100vh}
+  .side{flex:0 0 232px;background:var(--surface);border-right:1px solid var(--line);padding:20px 14px}
+  .logo{font-weight:800;letter-spacing:.14em;color:var(--bord);font-size:16px}
+  .sub{font-size:12px;color:var(--steel);margin:2px 0 18px}
+  .nav{display:flex;flex-direction:column;gap:2px}
+  .nav a{display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:9px;color:var(--ink);text-decoration:none;font-size:14px}
+  .nav a.on{background:var(--bord);color:#fff;font-weight:600}
+  .nav a.off{color:var(--silver)}
+  .nav a.off i{font-style:normal;font-size:10px;text-transform:uppercase;color:var(--silver);border:1px solid var(--line);border-radius:5px;padding:1px 5px}
+  .main{flex:1;min-width:0;padding:22px 26px}
+  .head{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+  .head h1{font-size:20px;margin:0}
+  .filtros{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+  .chip{font-size:13px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;color:var(--steel)}
+  .chip.b{background:var(--bord-soft);color:var(--bord);border-color:#e4cfd3}
+  .board{display:flex;gap:12px;overflow-x:auto;padding-bottom:12px;align-items:flex-start}
+  .col{flex:0 0 250px;background:#eef0f2;border-radius:12px;padding:10px;min-height:140px}
+  .col h3{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--steel);margin:4px 2px 10px;display:flex;justify-content:space-between}
+  .col h3 b{color:var(--bord);background:#fff;border-radius:999px;padding:0 8px}
+  .col.ganho h3 b{color:#1b7a3d}.col.perdido h3 b{color:#b42318}
+  .card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;box-shadow:0 1px 1px rgba(0,0,0,.04);cursor:grab}
+  .card .n{font-weight:600}
+  .card .emp{color:var(--steel);font-size:12px;margin-top:1px}
+  .fone{display:inline-flex;gap:5px;margin-top:7px}
+  .fone span{font-size:11px;border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--ink)}
+  .fone .wa{border-color:#bfe3c8;color:#1b7a3d}
+  .row{display:flex;justify-content:space-between;align-items:center;margin-top:8px}
+  .val{font-weight:700}
+  .urg{width:8px;height:8px;border-radius:50%}
+  .urg.alta{background:#b42318}.urg.media{background:#d99a06}.urg.baixa{background:#9aa1a9}
+  .acao{font-size:12px;color:var(--steel);margin-top:7px;border-top:1px dashed var(--line);padding-top:6px}
+  .acao.falta{color:#b42318;font-weight:600}
+  .orig{font-size:10px;color:var(--silver);text-transform:uppercase;letter-spacing:.03em;margin-top:6px}
+  .mais{text-align:center;color:var(--bord);font-size:12px;padding:6px;cursor:pointer}
+  .tag{font-size:10px;border-radius:5px;padding:1px 5px;background:var(--bord-soft);color:var(--bord)}
+  .legenda{display:flex;gap:16px;flex-wrap:wrap;margin-top:14px;color:var(--steel);font-size:12px}
+  .legenda i{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:5px}
+  @media(max-width:820px){.side{display:none}.main{padding:14px}}
+</style>
+</head>
+<body>
+  <div class="aviso">Mockup ilustrativo da Fase 2 (funil comercial). Não é a tela real — serve para você aprovar o visual e o comportamento antes de eu construir.</div>
+  <div class="crm">
+    <aside class="side">
+      <div class="logo">TRUCKFORT</div><div class="sub">CRM comercial</div>
+      <nav class="nav">
+        <a href="#">Visão geral</a>
+        <a href="#" class="on">Funil comercial</a>
+        <a href="#">Clientes e leads</a>
+        <a href="#">Atendimento</a>
+        <a href="#" class="off">Tarefas e retornos <i>em breve</i></a>
+        <a href="#" class="off">Equipamentos <i>em breve</i></a>
+        <a href="#" class="off">Cruzamentos <i>em breve</i></a>
+        <a href="#" class="off">Oportunidades <i>em breve</i></a>
+        <a href="#">Marketing</a>
+        <a href="#" class="off">Desempenho <i>em breve</i></a>
+        <a href="#">Auditoria</a>
+        <a href="#">Configurações</a>
+      </nav>
+    </aside>
+    <main class="main">
+      <div class="head"><h1>Funil comercial</h1></div>
+      <div class="filtros">
+        <span class="chip b">Todas as empresas ▾</span>
+        <span class="chip">Vendedor: todos ▾</span>
+        <span class="chip">Período: 30 dias ▾</span>
+        <span class="chip">Categoria ▾</span>
+        <span class="chip">Arraste os cartões entre as etapas ↔</span>
+      </div>
+
+      <div class="board">
+        <div class="col">
+          <h3>Prospecção <b>1</b></h3>
+          <div class="card"><div class="n">Shee Transportes</div><div class="emp">—</div><div class="orig">prospecção</div></div>
+        </div>
+
+        <div class="col">
+          <h3>Novo lead <b>14</b></h3>
+          <div class="card">
+            <div class="n">Ronaldo</div><div class="emp">WhatsApp comercial · SP</div>
+            <div class="fone"><span>copiar</span><span>ligar</span><span class="wa">WhatsApp</span></div>
+            <div class="row"><span class="val">—</span><span class="urg alta" title="urgência alta"></span></div>
+            <div class="acao falta">sem próxima ação</div>
+            <div class="orig">WhatsApp comercial</div>
+          </div>
+          <div class="card">
+            <div class="n">Nilton Fernando</div><div class="emp">quer vender carreta · 📷 4 fotos</div>
+            <div class="fone"><span>copiar</span><span>ligar</span><span class="wa">WhatsApp</span></div>
+            <div class="row"><span class="val">—</span><span class="urg media"></span></div>
+            <div class="acao falta">sem próxima ação</div>
+            <div class="orig">WhatsApp comercial</div>
+          </div>
+          <div class="card">
+            <div class="n">Sérgio Melo</div><div class="emp">baú de alumínio (troca)</div>
+            <div class="fone"><span>copiar</span><span>ligar</span><span class="wa">WhatsApp</span></div>
+            <div class="row"><span class="val">—</span><span class="urg baixa"></span></div>
+            <div class="acao falta">sem próxima ação</div>
+            <div class="orig">WhatsApp comercial</div>
+          </div>
+          <div class="card">
+            <div class="n">Valmiro</div><div class="emp">—</div>
+            <div class="fone"><span>copiar</span><span>ligar</span><span class="wa">WhatsApp</span></div>
+            <div class="acao falta">sem próxima ação</div>
+            <div class="orig">WhatsApp comercial</div>
+          </div>
+          <div class="mais">+ 10 cartões — destravar e mover</div>
+        </div>
+
+        <div class="col">
+          <h3>Qualificando <b>3</b></h3>
+          <div class="card">
+            <div class="n">Leandro</div><div class="emp">assoalho chapeado · Piedade/SP</div>
+            <div class="fone"><span>copiar</span><span>ligar</span><span class="wa">WhatsApp</span></div>
+            <div class="row"><span class="val">R$ 65.000</span><span class="urg alta"></span></div>
+            <div class="acao">Confirmar medidas · hoje</div>
+            <div class="orig">tráfego pago</div>
+          </div>
+          <div class="card">
+            <div class="n">Valcir Lemos</div><div class="emp">baú sider 7 m</div>
+            <div class="fone"><span>copiar</span><span>ligar</span><span class="wa">WhatsApp</span></div>
+            <div class="row"><span class="val">R$ 13.500</span><span class="urg media"></span></div>
+            <div class="acao">Enviar proposta · amanhã</div>
+            <div class="orig">WhatsApp comercial</div>
+          </div>
+        </div>
+
+        <div class="col">
+          <h3>Qualificado <b>2</b></h3>
+          <div class="card">
+            <div class="n">Luciano Matias</div><div class="emp">carreta sider 2008</div>
+            <div class="fone"><span>copiar</span><span>ligar</span><span class="wa">WhatsApp</span></div>
+            <div class="row"><span class="val">R$ 95.000</span><span class="urg alta"></span></div>
+            <div class="acao">Agendar visita · 09/12</div>
+            <div class="orig">indicação</div>
+          </div>
+        </div>
+
+        <div class="col">
+          <h3>Proposta enviada <b>1</b></h3>
+          <div class="card">
+            <div class="n">Francisco</div><div class="emp">baú alumínio 6 m · Piedade/SP</div>
+            <div class="fone"><span>copiar</span><span>ligar</span><span class="wa">WhatsApp</span></div>
+            <div class="row"><span class="val">R$ 3.500</span><span class="urg media"></span></div>
+            <div class="acao">Aguardando resposta · follow 10/12</div>
+            <div class="orig">varredura usados</div>
+          </div>
+        </div>
+
+        <div class="col">
+          <h3>Negociação <b>1</b></h3>
+          <div class="card">
+            <div class="n">Kodak Vini</div><div class="emp">carreta · negociando frete</div>
+            <div class="fone"><span>copiar</span><span>ligar</span><span class="wa">WhatsApp</span></div>
+            <div class="row"><span class="val">R$ 140.000</span><span class="urg alta"></span></div>
+            <div class="acao">Fechar condição · hoje</div>
+            <div class="orig">Agency / Espião</div>
+          </div>
+        </div>
+
+        <div class="col ganho">
+          <h3>Ganho <b>2</b></h3>
+          <div class="card"><div class="n">Thiago</div><div class="emp">São Paulo capital</div><div class="row"><span class="val">R$ 78.000</span><span class="tag">ganho</span></div></div>
+        </div>
+
+        <div class="col perdido">
+          <h3>Perdido <b>2</b></h3>
+          <div class="card"><div class="n">Contato antigo</div><div class="emp">preço acima</div><div class="acao">motivo: preço</div></div>
+        </div>
+      </div>
+
+      <div class="legenda">
+        <span><i class="urg alta" style="background:#b42318"></i> urgência alta</span>
+        <span><i class="urg media" style="background:#d99a06"></i> média</span>
+        <span><i class="urg baixa" style="background:#9aa1a9"></i> baixa</span>
+        <span style="color:#b42318">● "sem próxima ação" = precisa de acompanhamento (ausência de prazo não é estar em dia)</span>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

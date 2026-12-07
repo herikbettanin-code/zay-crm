@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { exigirAreaApi } from '@/lib/comercial/acesso';
-import { assumir, devolver, registrarEnvioVendedor, registrarEnvioMidiaVendedor, contatoDoNegocio } from '@/lib/atendimento/repo';
+import { assumir, devolver, registrarEnvioVendedor, registrarEnvioMidiaVendedor, contatoDoNegocio, marcarNaoLida } from '@/lib/atendimento/repo';
 import { enviarTexto, enviarMidia, evoConfigured } from '@/lib/agente/evolution';
 import { subirObjeto, minioConfigured } from '@/lib/comercial/minio';
 
@@ -19,6 +19,7 @@ export async function POST(req: NextRequest) {
   try {
     if (acao === 'assumir') { await assumir(negocioId); return NextResponse.json({ ok: true }); }
     if (acao === 'devolver') { await devolver(negocioId); return NextResponse.json({ ok: true }); }
+    if (acao === 'marcar_nao_lida') { await marcarNaoLida(g.ctx.usuarioId ?? 0, negocioId); return NextResponse.json({ ok: true }); }
     if (acao === 'enviar') {
       const texto = String(body?.texto ?? '').trim();
       if (!texto) return NextResponse.json({ ok: false, erro: 'texto vazio' }, { status: 400 });
