@@ -10,7 +10,7 @@ import Link from 'next/link';
 interface ItemNav { area: string; label: string; href?: string }
 const NAV: ItemNav[] = [
   { area: 'geral', label: 'Visão geral', href: '/comercial' },
-  { area: 'funil', label: 'Funil comercial', href: '/' },
+  { area: 'funil', label: 'Funil comercial', href: '/comercial/funil' },
   { area: 'clientes', label: 'Clientes e leads', href: '/comercial/clientes' },
   { area: 'atendimento', label: 'Atendimento', href: '/comercial/atendimento' },
   { area: 'tarefas', label: 'Tarefas e retornos' },
