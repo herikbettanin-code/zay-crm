@@ -22,5 +22,5 @@ export async function gerarRespostaAdmin(ctx: { mensagem: string; historico?: Ms
     `Nova mensagem do Herik:\n${ctx.mensagem}\n\n` +
     `Responda como a ZAY (assistente dele), seguindo as regras. Apenas a resposta, sem aspas.`;
 
-  return (await chamarClaude({ system: PROMPT_ADMIN, user, maxTokens: 700 })).trim();
+  return (await chamarClaude({ system: PROMPT_ADMIN, user, maxTokens: 1200 })).trim();
 }

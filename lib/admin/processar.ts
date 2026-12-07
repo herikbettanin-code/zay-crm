@@ -5,7 +5,7 @@
 import type { EventoWa } from '@/lib/agente/webhook';
 import { enviarTexto, enviarAudio, obterBase64Midia, evoConfigured } from '@/lib/agente/evolution';
 import { claudeConfigured } from '@/lib/agente/claude';
-import { vozConfigurada, transcrever, sintetizar } from '@/lib/voz/elevenlabs';
+import { vozConfigurada, transcrever, sintetizar, MAX_TTS_CHARS } from '@/lib/voz/elevenlabs';
 import { registrarMensagemAdmin, historicoAdmin } from './repo';
 import { gerarRespostaAdmin } from './cerebro';
 import { detectarPedidoPix } from '@/lib/recarga/comando';
@@ -36,7 +36,8 @@ async function transcreverEntrada(evt: EventoWa): Promise<string> {
 /** Envia a resposta: em áudio quando a entrada foi áudio (com fallback texto). Sempre responde algo. */
 async function responder(numero: string, texto: string, preferirAudio: boolean): Promise<{ respondido: boolean; porAudio: boolean }> {
   if (!evoConfigured()) return { respondido: false, porAudio: false };
-  if (preferirAudio && vozConfigurada()) {
+  // Resposta longa demais para uma nota de voz íntegra → manda TEXTO completo (nunca áudio pela metade).
+  if (preferirAudio && vozConfigurada() && texto.length <= MAX_TTS_CHARS) {
     try {
       const mp3 = await sintetizar(texto);
       const env = await enviarAudio(numero, Buffer.from(mp3).toString('base64'));
@@ -71,8 +72,8 @@ async function tratarPix(numero: string, valor: number): Promise<ResultadoAdmin>
   }
   const vivo = await conectorVivoRecentemente().catch(() => true);
   const aviso = vivo
-    ? `Beleza, mestre! Pedi um Pix de ${brl(valor)} na Truckfort-Principal — te mando o código em instantes. (eu só gero, o pagamento é você).`
-    : `Beleza, mestre! Registrei o pedido de Pix de ${brl(valor)}. ⚠️ O conector do seu PC parece desligado — ligue ele (ou o PC) que eu gero e te mando o código. (eu só gero, o pagamento é você).`;
+    ? `Beleza! Pedi um Pix de ${brl(valor)} na Truckfort-Principal — te mando o código em instantes. (eu só gero, o pagamento é você).`
+    : `Beleza! Registrei o pedido de Pix de ${brl(valor)}. ⚠️ O conector do seu PC parece desligado — ligue ele (ou o PC) que eu gero e te mando o código. (eu só gero, o pagamento é você).`;
   await responder(numero, aviso, false);
   return { ok: true, acao: 'respondido', respondido: true, porAudio: false, motivo: 'pix enfileirado' };
 }
@@ -96,7 +97,7 @@ export async function processarAdmin(evt: EventoWa): Promise<ResultadoAdmin> {
 
   // Áudio que não deu para transcrever: não deixa sem retorno.
   if (entradaFoiAudio && !texto) {
-    await responder(evt.numero, 'Opa mestre, recebi seu áudio mas não consegui entender o que foi dito. Pode mandar de novo ou escrever?', false);
+    await responder(evt.numero, 'Opa, recebi seu áudio mas não consegui entender o que foi dito. Pode mandar de novo ou escrever?', false);
     return { ok: true, acao: 'respondido', respondido: true, porAudio: false, motivo: 'áudio sem transcrição' };
   }
 
@@ -118,7 +119,7 @@ export async function processarAdmin(evt: EventoWa): Promise<ResultadoAdmin> {
     resposta = await gerarRespostaAdmin({ mensagem: texto, historico });
   } catch (e) {
     console.error('[admin] cérebro falhou:', e);
-    resposta = 'Opa mestre, tive um problema aqui pra montar a resposta agora. Pode mandar de novo daqui a pouco?';
+    resposta = 'Opa, tive um problema aqui pra montar a resposta agora. Pode mandar de novo daqui a pouco?';
   }
 
   const r = await responder(evt.numero, resposta, entradaFoiAudio);

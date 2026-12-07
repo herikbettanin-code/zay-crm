@@ -6,6 +6,10 @@ import { query } from '@/lib/db';
 import { metaConfigurada } from '@/lib/marketing/meta';
 import { relatorioMarketing } from '@/lib/marketing/ciclo';
 import { detectarProblemas } from '@/lib/autonomia/monitor';
+import { resumoPixRecente } from '@/lib/recarga/fila';
+
+// Pix / recarga: a ZAY deve reconhecer esta capacidade e o estado real dos pedidos.
+const RX_PIX = /\b(pix|recarreg\w*|recarga|saldo|adicionar\s+(fundos|saldo)|cr[ée]dito|caiu|compens)/i;
 
 export interface Consultas { marketing: boolean; crm: boolean }
 
@@ -84,6 +88,12 @@ export async function coletarContexto(texto: string): Promise<string> {
   }
 
   if (c.crm) blocos.push(await resumoCRM());
+
+  // Estado operacional do Pix (reconhecer capacidade + continuidade: "gerei um pix" -> "caiu?").
+  if (RX_PIX.test(texto || '')) {
+    try { blocos.push('ESTADO OPERACIONAL — ' + (await resumoPixRecente())); }
+    catch (e) { blocos.push(`Pix: não consegui ler o estado agora (${e instanceof Error ? e.message : 'falha'}).`); }
+  }
 
   return blocos.join('\n\n');
 }

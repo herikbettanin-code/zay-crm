@@ -47,6 +47,23 @@ export async function salvarResultadoFila(
     [id, dados.status, dados.codigo ?? null, dados.erro ?? null, dados.etapa ?? null]);
 }
 
+const traduzStatus = (s: string): string =>
+  s === 'pendente' ? 'na fila (conector do PC pode estar desligado)'
+  : s === 'processando' ? 'gerando agora'
+  : s === 'concluido' ? 'código gerado e entregue (pagamento é com o Herik; crédito na Meta confirma depois)'
+  : s === 'erro' ? 'não deu — nenhuma cobrança gerada'
+  : s;
+
+/** Resumo dos últimos pedidos de Pix, para a ZAY ter consciência do que já fez. */
+export async function resumoPixRecente(limite = 5): Promise<string> {
+  const rows = await query<{ id: number; valor: string; status: string; quando: string }>(
+    `SELECT id, valor, status, to_char(criado_em AT TIME ZONE 'America/Sao_Paulo','DD/MM HH24:MI') AS quando
+     FROM pix_fila ORDER BY criado_em DESC LIMIT $1`, [limite]);
+  if (!rows.length) return 'Pix: nenhum pedido ainda.';
+  const linhas = rows.map((r) => `- #${r.id}: R$ ${Number(r.valor).toFixed(2)} — ${traduzStatus(r.status)} (${r.quando})`);
+  return 'Pix de recarga — você CONSEGUE gerar (via conector do PC). Pedidos recentes:\n' + linhas.join('\n');
+}
+
 export async function pedidoPorId(id: number): Promise<PedidoFila | null> {
   const row = await one<PedidoFila>(
     `SELECT id, numero, valor, status, codigo, erro, etapa FROM pix_fila WHERE id=$1`, [id]);

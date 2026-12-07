@@ -4,11 +4,24 @@
 //   POST https://api.elevenlabs.io/v1/speech-to-text            (model_id scribe_v1) — transcrição
 //   POST https://api.elevenlabs.io/v1/text-to-speech/{voice}    (xi-api-key)        — fala (MP3)
 
+import { normalizarFala } from './numeros';
+
 const BASE = 'https://api.elevenlabs.io';
-const TIMEOUT_TTS_MS = 20_000;
+const TIMEOUT_TTS_MS = 45_000;
 const TIMEOUT_STT_MS = 45_000;
-export const MAX_TTS_CHARS = 900; // resposta de voz curta (controla custo e latência)
+// Limite generoso: respostas do admin são curtas, mas NUNCA cortamos no meio de uma frase.
+export const MAX_TTS_CHARS = 2500;
 const VOICE_ID_RE = /^[A-Za-z0-9]{10,40}$/;
+
+/** Corta em um limite SEM partir frase/palavra: recua até o último fim de frase (ou espaço). */
+function cortarEmFrase(texto: string, max: number): string {
+  if (texto.length <= max) return texto;
+  const janela = texto.slice(0, max);
+  const fim = Math.max(janela.lastIndexOf('. '), janela.lastIndexOf('! '), janela.lastIndexOf('? '), janela.lastIndexOf('\n'));
+  if (fim > max * 0.5) return janela.slice(0, fim + 1).trim();
+  const esp = janela.lastIndexOf(' ');
+  return (esp > 0 ? janela.slice(0, esp) : janela).trim();
+}
 
 export function vozConfigurada(): boolean {
   const k = process.env.ELEVENLABS_API_KEY?.trim();
@@ -57,7 +70,8 @@ export async function sintetizar(texto: string): Promise<Uint8Array> {
     const res = await fetch(`${BASE}/v1/text-to-speech/${voice}?output_format=mp3_44100_128`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'audio/mpeg', 'xi-api-key': key() },
-      body: JSON.stringify({ text: texto.slice(0, MAX_TTS_CHARS), model_id: model }),
+      // Normaliza números por extenso (pt-BR) e corta só em fim de frase, nunca no meio.
+      body: JSON.stringify({ text: cortarEmFrase(normalizarFala(texto), MAX_TTS_CHARS), model_id: model }),
       signal: ctl.signal,
     });
     if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
