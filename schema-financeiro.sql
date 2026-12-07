@@ -45,6 +45,25 @@ CREATE TABLE IF NOT EXISTS fin_metas (
   UNIQUE (escopo, ano, mes, tipo)
 );
 
+-- Oportunidades (ex.: vindas do Espião do Agency Machine) para a Ingrid avaliar.
+CREATE TABLE IF NOT EXISTS fin_oportunidades (
+  id              BIGSERIAL PRIMARY KEY,
+  fonte           TEXT NOT NULL DEFAULT 'agency_machine',
+  titulo          TEXT NOT NULL,
+  descricao       TEXT,
+  capital         NUMERIC(14,2),
+  margem_estimada TEXT,
+  risco           TEXT,
+  prazo_retorno   TEXT,
+  status          TEXT NOT NULL DEFAULT 'nova',   -- nova|analisando|analisada|aprovada|rejeitada|executando|concluida
+  analise         TEXT,
+  recomendacao    TEXT,                            -- seguir | nao | pesquisar_mais | aguardar
+  chave_unica     TEXT UNIQUE,
+  criado_em       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  atualizado_em   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_fin_oport_status ON fin_oportunidades (status, criado_em DESC);
+
 CREATE TABLE IF NOT EXISTS fin_dividas (
   id            BIGSERIAL PRIMARY KEY,
   nome          TEXT UNIQUE NOT NULL,
