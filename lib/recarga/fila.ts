@@ -57,7 +57,7 @@ export async function pedidoPorId(id: number): Promise<PedidoFila | null> {
 /** Há quanto tempo (segundos) um conector reivindicou algo? Serve para avisar se parece offline. */
 export async function conectorVivoRecentemente(segundos = 90): Promise<boolean> {
   const r = await one<{ existe: boolean }>(
-    `SELECT EXISTS(SELECT 1 FROM pix_fila WHERE atualizado_em > now() - ($1 || ' seconds')::interval AND status <> 'pendente') AS existe`,
+    `SELECT EXISTS(SELECT 1 FROM pix_fila WHERE atualizado_em > now() - make_interval(secs => $1::int) AND status <> 'pendente') AS existe`,
     [segundos]);
   return !!r?.existe;
 }
