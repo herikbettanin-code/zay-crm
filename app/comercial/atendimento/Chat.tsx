@@ -176,11 +176,11 @@ export default function Chat() {
                 const temMidia = !!m.anexo_tipo;
                 const src = `/comercial/atendimento/midia?m=${m.id}`;
                 return (
-                  <div key={m.id} className={`at-bolha ${m.por === 'cliente' ? 'esq' : 'dir'} ${m.por}`}>
+                  <div key={m.id} className={`at-bolha ${m.por === 'cliente' ? 'esq' : 'dir'} ${m.por} ${temMidia ? 'com-midia' : ''}`}>
                     <div className="at-autor">{quem(m.por)}</div>
                     {temMidia && ehImagem(m.anexo_tipo) ? (
                       <span className="at-midia">
-                        <img className="at-foto" src={src} alt="imagem" loading="lazy" onLoad={aoCarregarImg}
+                        <img className="at-foto" src={src} alt="imagem" loading="lazy" decoding="async" onLoad={aoCarregarImg}
                           onClick={() => setLightbox(src)}
                           onError={(e) => { e.currentTarget.style.display = 'none'; const n = e.currentTarget.nextElementSibling as HTMLElement | null; if (n) n.style.display = 'block'; }} />
                         <span className="at-anexo-pend" style={{ display: 'none' }}>📎 mídia indisponível</span>
@@ -270,6 +270,7 @@ export default function Chat() {
         .at-btn.devolver{background:#fff;color:var(--ink)}
         .at-msgs{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:8px;min-height:0}
         .at-bolha{max-width:72%;padding:8px 10px;border-radius:12px;box-shadow:0 1px 1px rgba(0,0,0,.05)}
+        .at-bolha.com-midia{content-visibility:auto;contain-intrinsic-size:auto 300px}
         .at-bolha.esq{align-self:flex-start;background:#fff;border:1px solid var(--line)}
         .at-bolha.dir{align-self:flex-end;background:#dcf8e7}
         .at-bolha.ia{background:var(--bord-soft)}
