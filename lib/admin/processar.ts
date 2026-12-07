@@ -14,6 +14,7 @@ import { detectarPedidoMemoria } from '@/lib/memoria/comando';
 import { memorizarExplicito, capturarMemoria } from '@/lib/memoria/captura';
 import { esquecer } from '@/lib/memoria/zay';
 import { ehParaIngrid, pedeEstorno } from '@/lib/financeiro/roteador';
+import { detectarConfirmacao, confirmarRecorrencia } from '@/lib/financeiro/recorrencias';
 import { detectarLancamentos, registrarLancamentos, estornarUltimo } from '@/lib/financeiro/lancar';
 import { gerarRespostaIngrid } from '@/lib/financeiro/cerebro';
 
@@ -128,6 +129,15 @@ export async function processarAdmin(evt: EventoWa): Promise<ResultadoAdmin> {
     const assunto = await memorizarExplicito(pedMem.conteudo || texto).catch(() => '');
     await responder(evt.numero, assunto ? 'Guardado. Vou lembrar disso.' : 'Não entendi o que memorizar — me diz de novo?', entradaFoiAudio);
     return { ok: true, acao: 'respondido', respondido: true, porAudio: false, motivo: 'memória: memorizar' };
+  }
+
+  // CONFIRMAÇÃO DE RECORRÊNCIA ("paguei o aluguel", "recebi o pró-labore") — dá baixa no compromisso
+  // existente (não cria 2ª despesa). Vem antes do lançamento pra não duplicar.
+  const conf = await detectarConfirmacao(texto).catch(() => null);
+  if (conf) {
+    const msg = await confirmarRecorrencia(conf.chave, conf.valor).catch(() => '');
+    await responder(evt.numero, msg || 'Não consegui confirmar o compromisso agora.', entradaFoiAudio);
+    return { ok: true, acao: 'respondido', respondido: true, porAudio: false, motivo: 'ingrid: baixa recorrência' };
   }
 
   // REGISTRO FINANCEIRO INSTANTÂNEO (determinístico, sem IA → custo ~zero): "30 mercado",

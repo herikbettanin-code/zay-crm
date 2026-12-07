@@ -1,6 +1,7 @@
 // Leitura financeira (INGRID). SÓ consulta — nunca paga/transfere. Diferencia confirmado,
 // projetado, meta e a receber. Base: fin_* no Postgres do VPS (fonte oficial).
 import { query, one } from '@/lib/db';
+import { resumoCompromissos } from './recorrencias';
 
 const brl = (v: number | null | undefined): string =>
   v == null ? '—' : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -67,6 +68,8 @@ export async function resumoFinanceiro(): Promise<string> {
         linhas.push(`   • ${d.nome}: principal ${brl(d.principal != null ? Number(d.principal) : null)}${j}${p}`);
       }
     }
+    const compromissos = await resumoCompromissos().catch(() => '');
+    if (compromissos) linhas.push(compromissos);
     return linhas.join('\n');
   } catch (e) {
     return `Financeiro: não consegui consultar a base agora (${e instanceof Error ? e.message : 'falha'}).`;

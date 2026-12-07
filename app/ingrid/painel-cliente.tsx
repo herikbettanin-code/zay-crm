@@ -9,7 +9,7 @@ const reg = (v: number) => (v > 0 ? brl(v) : 'Sem registros');
 const brlK = (v: number) => (v >= 1000 ? `R$ ${Math.round(v / 1000)}k` : `R$ ${Math.round(v)}`);
 const MESES = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
-type View = 'geral' | 'empresas' | 'movimentacoes' | 'chat';
+type View = 'geral' | 'empresas' | 'movimentacoes' | 'calendario' | 'chat';
 interface Msg { de: 'herik' | 'ingrid'; texto: string }
 
 const CLS: Record<string, string> = {
@@ -39,6 +39,7 @@ export default function PainelCliente({ dados }: { dados: DadosPainel }) {
     { v: 'geral', label: 'Visão geral' },
     { v: 'empresas', label: 'Empresas' },
     { v: 'movimentacoes', label: 'Movimentações' },
+    { v: 'calendario', label: 'Calendário' },
     { v: 'chat', label: 'Chat Ingrid' },
   ];
 
@@ -66,6 +67,7 @@ export default function PainelCliente({ dados }: { dados: DadosPainel }) {
           {view === 'geral' && <Geral dados={dados} maxTraj={maxTraj} maxDesp={maxDesp} />}
           {view === 'empresas' && <Empresas dados={dados} empresa={empresa} setEmpresa={setEmpresa} />}
           {view === 'movimentacoes' && <Movimentacoes dados={dados} />}
+          {view === 'calendario' && <Calendario dados={dados} />}
           {view === 'chat' && <Chat />}
           <footer className="ft">Ingrid · departamento interno da ZAY · dados ao vivo do banco · {dados.mes}/{dados.ano}</footer>
         </main>
@@ -239,6 +241,35 @@ function Tabela({ movs }: { movs: DadosPainel['movimentacoes'] }) {
   );
 }
 
+/* ---------- CALENDÁRIO ---------- */
+function Calendario({ dados }: { dados: DadosPainel }) {
+  const aPagar = dados.calendario.filter((o) => o.tipo === 'despesa' && o.status !== 'pago').reduce((s, o) => s + o.valor, 0);
+  return (
+    <section>
+      <div className="sh"><h2>Calendário — {dados.mes}/{dados.ano}</h2><span className="ln" /></div>
+      <div className="grid kpi">
+        <Tile k="Projeção de caixa (fim do mês)" v={brl(dados.projecaoCaixa)} meta="disponível + previstos" cls={dados.projecaoCaixa < 0 ? 'crit' : 'informado'} />
+        <Tile k="Pró-labore do mês" v={brl(dados.proLabore.total)} meta={`${dados.proLabore.sextas} sextas × R$ 2.000`} cls="previsto" />
+        <Tile k="A pagar no mês" v={brl(aPagar)} meta="previsto + atrasado" cls="projetado" />
+      </div>
+      <div className="card" style={{ marginTop: 14 }}>
+        <div className="ct">Compromissos do mês</div>
+        {!dados.calendario.length && <div className="muted">Sem recorrências cadastradas.</div>}
+        <div className="cal">
+          {dados.calendario.map((o, i) => (
+            <div className="calrow" key={i}>
+              <span className="caldata">{o.data.slice(0, 5)}</span>
+              <span className="caldesc">{o.descricao}<small style={{ textTransform: 'capitalize' }}>{o.categoria}</small></span>
+              <span className={`calval ${o.tipo === 'receita' ? 'rc-good' : 'rc-crit'}`}>{o.tipo === 'receita' ? '+' : '−'} {brl(o.valor)}</span>
+              <span className={`tag ${o.status === 'atrasado' ? 'crit' : (o.status === 'pago' || o.status === 'recebido') ? 'confirmado' : ''}`}>{o.status}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /* ---------- CHAT ---------- */
 function Chat() {
   const [msgs, setMsgs] = useState<Msg[]>([
@@ -405,6 +436,13 @@ section{margin-bottom:28px}
 .tab td{padding:8px;border-bottom:1px solid var(--line)}
 .tab .r{text-align:right}.tab .num{font-variant-numeric:tabular-nums}.tab .mut{color:var(--muted)}
 .rc-good{color:var(--good)}.rc-crit{color:var(--crit)}.rc-mut{color:var(--muted)}
+.cal{display:flex;flex-direction:column}
+.calrow{display:grid;grid-template-columns:50px 1fr auto auto;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:.85rem}
+.calrow:last-child{border-bottom:none}
+.caldata{color:var(--muted);font-variant-numeric:tabular-nums}
+.caldesc{display:flex;flex-direction:column;min-width:0}
+.caldesc small{color:var(--faint);font-size:.72rem}
+.calval{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
 .chatview{display:flex;flex-direction:column}
 .chatcard{display:flex;flex-direction:column;height:min(70vh,560px);padding:0;overflow:hidden}
 .msgs{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}

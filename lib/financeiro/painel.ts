@@ -1,6 +1,7 @@
 // Agregação dos dados do PAINEL da Ingrid — SEMPRE do banco (fin_*), nada fixo na interface.
 import { query, one } from '@/lib/db';
 import { disponibilidadeAtual, metaMes, receitaConfirmadaMes } from './dados';
+import { ocorrenciasDoMes, proLaboreDoMes } from './recorrencias';
 
 export interface PontoTrajetoria { mes: number; meta: number; realizado: number; projecao: number }
 export interface DadosPainel {
@@ -20,6 +21,9 @@ export interface DadosPainel {
   trajetoria2027: PontoTrajetoria[];
   despesasCategoria: { categoria: string; valor: number }[];
   movimentacoes: { id: number; negocio: string; direcao: string; categoria: string; valor: number; classificacao: string; data: string }[];
+  calendario: { descricao: string; tipo: string; categoria: string; valor: number; data: string; dataISO: string; status: string }[];
+  proLabore: { sextas: number; total: number };
+  projecaoCaixa: number;
 }
 
 export async function dadosPainel(): Promise<DadosPainel> {
@@ -91,6 +95,17 @@ export async function dadosPainel(): Promise<DadosPainel> {
   const pagamentosDivida = dividasRows.reduce((s, d) => s + (d.pagamento_mes != null ? Number(d.pagamento_mes) : 0), 0);
   const economia = economiaRow?.v != null ? Number(economiaRow.v) : 0;
 
+  // Calendário do mês + projeção de caixa (disponibilidade + receitas previstas a vir − despesas previstas/atrasadas).
+  const [ocs, proLabore] = await Promise.all([ocorrenciasDoMes(ano, mes), proLaboreDoMes(ano, mes)]);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const hojeISO = `${ano}-${pad(mes)}-${pad(agora.getDate())}`;
+  let projecaoCaixa = disp;
+  for (const o of ocs) {
+    if (o.status === 'recebido' || o.status === 'pago') continue;
+    if (o.tipo === 'receita' && o.dataISO >= hojeISO) projecaoCaixa += o.valor;
+    if (o.tipo === 'despesa') projecaoCaixa -= o.valor; // previstas futuras + atrasadas ainda devidas
+  }
+
   return {
     ano, mes,
     disponibilidade: disp,
@@ -116,5 +131,11 @@ export async function dadosPainel(): Promise<DadosPainel> {
       id: m.id, negocio: m.negocio, direcao: m.direcao, categoria: m.categoria ?? '—',
       valor: Number(m.valor), classificacao: m.classificacao, data: m.data,
     })),
+    calendario: ocs.map((o) => ({
+      descricao: o.descricao, tipo: o.tipo, categoria: o.categoria, valor: o.valor,
+      data: o.data, dataISO: o.dataISO, status: o.status,
+    })),
+    proLabore,
+    projecaoCaixa,
   };
 }

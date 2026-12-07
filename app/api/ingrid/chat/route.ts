@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { sessaoValida, COOKIE_NOME } from '@/lib/ingrid/sessao';
 import { detectarLancamentos, registrarLancamentos, estornarUltimo } from '@/lib/financeiro/lancar';
 import { pedeEstorno } from '@/lib/financeiro/roteador';
+import { detectarConfirmacao, confirmarRecorrencia } from '@/lib/financeiro/recorrencias';
 import { gerarRespostaIngrid } from '@/lib/financeiro/cerebro';
 import { registrarMensagemAdmin, historicoAdmin } from '@/lib/admin/repo';
 import { capturarMemoria } from '@/lib/memoria/captura';
@@ -26,8 +27,11 @@ export async function POST(req: NextRequest) {
   await registrarMensagemAdmin({ numero, direcao: 'recebida', texto: mensagem }).catch(() => {});
 
   let resposta: string;
-  const lancs = detectarLancamentos(mensagem);
-  if (lancs.length) {
+  const conf = await detectarConfirmacao(mensagem).catch(() => null);
+  const lancs = conf ? [] : detectarLancamentos(mensagem);
+  if (conf) {
+    resposta = (await confirmarRecorrencia(conf.chave, conf.valor).catch(() => '')) || 'Não consegui confirmar o compromisso agora.';
+  } else if (lancs.length) {
     resposta = (await registrarLancamentos(lancs).catch(() => '')) || 'Não consegui registrar agora, pode repetir o valor?';
   } else if (pedeEstorno(mensagem)) {
     resposta = await estornarUltimo().catch(() => 'Não consegui estornar agora.');

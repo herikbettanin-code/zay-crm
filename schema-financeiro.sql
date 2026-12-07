@@ -77,6 +77,46 @@ INSERT INTO fin_cenario_despesa (categoria, reducao, observacao) VALUES
   ('familia', 1000, '3.000 -> 2.000')
 ON CONFLICT (categoria) DO NOTHING;
 
+-- Recorrências (custos fixos e receitas recorrentes) com datas. Geram "previstos"; baixa = confirmação.
+CREATE TABLE IF NOT EXISTS fin_recorrencias (
+  id          BIGSERIAL PRIMARY KEY,
+  chave       TEXT UNIQUE NOT NULL,        -- aluguel | cartao | pro_labore | ...
+  descricao   TEXT NOT NULL,
+  tipo        TEXT NOT NULL,               -- despesa | receita
+  categoria   TEXT,
+  negocio     TEXT NOT NULL DEFAULT 'pessoal',
+  valor       NUMERIC(14,2) NOT NULL,
+  frequencia  TEXT NOT NULL DEFAULT 'mensal', -- mensal | semanal | anual
+  dia_mes     INT,                         -- 1..31 (mensal/anual)
+  dia_semana  INT,                         -- 0=domingo..6=sábado (semanal). 5=sexta
+  ativo       BOOLEAN NOT NULL DEFAULT TRUE,
+  observacao  TEXT,
+  criado_em   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Baixas (pagamentos/recebimentos confirmados de uma ocorrência). Previne duplicidade por competência.
+CREATE TABLE IF NOT EXISTS fin_recorrencia_baixa (
+  id             BIGSERIAL PRIMARY KEY,
+  recorrencia_id BIGINT NOT NULL,
+  competencia    TEXT NOT NULL,            -- 'YYYY-MM' (mensal) ou 'YYYY-MM-DD' (semanal)
+  valor          NUMERIC(14,2) NOT NULL,
+  status         TEXT NOT NULL,            -- pago | recebido
+  baixado_em     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (recorrencia_id, competencia)
+);
+
+-- Seed das recorrências confirmadas (07/12/2026) — datas informadas pelo Herik.
+INSERT INTO fin_recorrencias (chave, descricao, tipo, categoria, negocio, valor, frequencia, dia_mes, dia_semana, observacao) VALUES
+  ('aluguel',    'Aluguel pessoal',       'despesa', 'aluguel', 'pessoal',   6800, 'mensal',  2,  NULL, 'vence todo dia 02'),
+  ('cartao',     'Cartões antigos',       'despesa', 'cartao',  'pessoal',   5000, 'mensal',  26, NULL, 'vence todo dia 26; ~4 meses restantes'),
+  ('pro_labore', 'Pró-labore Truckfort',  'receita', 'pro_labore','truckfort', 2000, 'semanal', NULL, 5, 'R$ 2.000 toda sexta; mês = nº de sextas')
+ON CONFLICT (chave) DO NOTHING;
+
+-- Aluguel de dezembro já foi pago em 02/12/2026 (informado) — baixa seed, evita cobrança duplicada.
+INSERT INTO fin_recorrencia_baixa (recorrencia_id, competencia, valor, status)
+  SELECT id, '2026-12', 6800, 'pago' FROM fin_recorrencias WHERE chave='aluguel'
+ON CONFLICT (recorrencia_id, competencia) DO NOTHING;
+
 -- Log de execução/envio das rotinas proativas (diário/semanal/mensal) — evidência e dedupe.
 CREATE TABLE IF NOT EXISTS fin_rotina_log (
   id         BIGSERIAL PRIMARY KEY,
