@@ -1,0 +1,251 @@
+'use client';
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import type { DadosPainel } from '@/lib/financeiro/painel';
+
+const brl = (v: number | null | undefined) =>
+  v == null ? '—' : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+const MESES = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+
+export default function PainelCliente({ dados }: { dados: DadosPainel }) {
+  const router = useRouter();
+  const [saindo, setSaindo] = useState(false);
+
+  async function sair() {
+    setSaindo(true);
+    try { await fetch('/api/ingrid/auth', { method: 'DELETE' }); } catch { /* ignore */ }
+    router.push('/ingrid/login'); router.refresh();
+  }
+
+  const maxTraj = Math.max(260000, ...dados.trajetoria2027.map((p) => Math.max(p.meta, p.realizado)));
+  const maxDesp = Math.max(1, ...dados.despesasCategoria.map((d) => d.valor));
+
+  return (
+    <div className="ig">
+      <style>{CSS}</style>
+
+      <header className="top">
+        <div className="brand"><span className="logo">INGRID</span><span className="bsub">Diretoria Financeira & Estratégica</span></div>
+        <span className="flex1" />
+        <span className="pill lock">🔒 Confidencial</span>
+        <button className="sair" onClick={sair} disabled={saindo}>{saindo ? '…' : 'Sair'}</button>
+      </header>
+
+      <div className="body">
+        <nav className="side">
+          <a className="nav ativo">Visão geral</a>
+          <a className="nav off">Empresas <i>em breve</i></a>
+          <a className="nav off">Metas <i>em breve</i></a>
+          <a className="nav off">Movimentações <i>em breve</i></a>
+          <a className="nav off">Plano de ação <i>em breve</i></a>
+          <a className="nav off">Chat Ingrid <i>em breve</i></a>
+        </nav>
+
+        <main className="main">
+          {/* VISÃO GERAL */}
+          <section>
+            <div className="sh"><h2>Visão geral</h2><span className="ln" /></div>
+            <div className="grid kpi">
+              <Tile k="Disponibilidade" v={brl(dados.disponibilidade)} meta="caixa informado" cls="informado" />
+              <Tile k="Receita confirmada (mês)" v={brl(dados.receitaMes)} meta={`de ${dados.mes}/${dados.ano}`} cls="confirmado" />
+              <Tile k="A receber" v={brl(dados.aReceber.reduce((s, a) => s + a.valor, 0))} meta="não é caixa" cls="previsto" />
+              <Tile k="Despesa recorrente" v={brl(dados.despesaProjetada)} meta="/mês" cls="projetado" />
+              <Tile k="Dívidas ativas" v={brl(dados.dividas.reduce((s, d) => s + (d.principal ?? 0), 0))} meta="atenção" cls="crit" />
+              <Tile k="Meta do mês" v={dados.metaMes != null ? brl(dados.metaMes) : '—'} meta={dados.metaMes != null ? `faltam ${brl(dados.falta)}` : 'metas começam jan/2027'} cls="meta" />
+            </div>
+            <Legenda />
+          </section>
+
+          {/* TRAJETÓRIA 2027 */}
+          <section>
+            <div className="sh"><h2>Crescimento 2027 — meta × realizado</h2><span className="ln" /></div>
+            <div className="card">
+              <div className="chart">
+                {dados.trajetoria2027.map((p, i) => (
+                  <div className="col" key={i} title={`${MESES[i]}: meta ${brl(p.meta)} · realizado ${brl(p.realizado)}`}>
+                    <div className="bars">
+                      <span className="bar meta" style={{ height: `${(p.meta / maxTraj) * 100}%` }} />
+                      <span className="bar real" style={{ height: `${(p.realizado / maxTraj) * 100}%` }} />
+                    </div>
+                    <span className="mo">{MESES[i]}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="legs">
+                <span><i className="sw meta" /> meta</span>
+                <span><i className="sw real" /> realizado</span>
+                <span className="muted">acumulado meta 2027: {brl(dados.trajetoria2027.reduce((s, p) => s + p.meta, 0))}</span>
+              </div>
+            </div>
+          </section>
+
+          {/* UNIDADES */}
+          <section>
+            <div className="sh"><h2>Unidades de negócio</h2><span className="ln" /></div>
+            <div className="grid units">
+              {dados.unidades.map((u) => (
+                <div className="card unit" key={u.slug}>
+                  <div className="utop"><h3>{u.nome}</h3><span className={`st ${u.ativo ? 'on' : 'off'}`} /></div>
+                  <div className="l2"><span>Receita (mês)</span><b>{brl(u.receitaMes)}</b></div>
+                  <div className="l2"><span>Despesa (mês)</span><b>{brl(u.despesaMes)}</b></div>
+                  <div className="note">{u.ativo ? 'ativa' : 'inativa'} · dados confirmados do mês</div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* PESSOAL */}
+          <section>
+            <div className="sh"><h2>Finanças pessoais</h2><span className="ln" /></div>
+            <div className="grid two">
+              <div className="card">
+                <div className="ct">Despesas por categoria <span className="tag projetado">projetado</span></div>
+                <div className="exp">
+                  {dados.despesasCategoria.map((d, i) => (
+                    <div className="row" key={i}>
+                      <span className="lbl">{d.categoria}</span>
+                      <span className="track"><i style={{ width: `${(d.valor / maxDesp) * 100}%` }} /></span>
+                      <span className="amt">{brl(d.valor)}</span>
+                    </div>
+                  ))}
+                  {!dados.despesasCategoria.length && <div className="muted">Sem despesas cadastradas.</div>}
+                </div>
+              </div>
+              <div className="card">
+                <div className="ct">Dívidas e a receber</div>
+                <div className="debt">
+                  {dados.dividas.map((d, i) => (
+                    <div className="d" key={i}>
+                      <div className="nm">{d.nome}{d.juros ? <span className="tag crit">{d.juros}%/mês</span> : null}
+                        {d.pagamento ? <small>pagando ~{brl(d.pagamento)}/mês</small> : null}</div>
+                      <div className="val crit">{brl(d.principal)}</div>
+                    </div>
+                  ))}
+                  {dados.aReceber.map((a, i) => (
+                    <div className="d" key={`r${i}`}>
+                      <div className="nm">{a.categoria} <span className="tag previsto">a receber</span>
+                        {a.descricao ? <small>{a.descricao}</small> : null}</div>
+                      <div className="val">{brl(a.valor)}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <footer className="ft">Ingrid · departamento interno da ZAY · dados ao vivo do banco · {dados.mes}/{dados.ano}</footer>
+        </main>
+      </div>
+    </div>
+  );
+}
+
+function Tile({ k, v, meta, cls }: { k: string; v: string; meta: string; cls: string }) {
+  return (
+    <div className="card tile">
+      <div className="tk">{k} <span className={`tag ${cls}`}>{rotuloCls(cls)}</span></div>
+      <div className={`tv ${cls === 'crit' ? 'cr' : ''}`}>{v}</div>
+      <div className="tm">{meta}</div>
+    </div>
+  );
+}
+function rotuloCls(c: string) {
+  return c === 'confirmado' ? 'confirmado' : c === 'informado' ? 'informado' : c === 'projetado' ? 'projetado'
+    : c === 'previsto' ? 'previsto' : c === 'meta' ? 'meta' : c === 'crit' ? 'atenção' : c;
+}
+function Legenda() {
+  return (
+    <div className="legenda">
+      <span><i className="sw confirmado" /> confirmado</span>
+      <span><i className="sw informado" /> informado</span>
+      <span><i className="sw estimado" /> estimado</span>
+      <span><i className="sw projetado" /> projetado</span>
+      <span><i className="sw previsto" /> previsto</span>
+    </div>
+  );
+}
+
+const CSS = `
+:root{--bg:#eef1f4;--surface:#fff;--surface2:#f6f8fa;--line:#dce1e7;--fg:#121820;--muted:#5a6572;--faint:#8b96a3;
+  --accent:#0e7c86;--accent-soft:#0e7c8618;--good:#1f9254;--warn:#b7791f;--crit:#c23b3b;--crit-soft:#c23b3b14;
+  --info:#0e7c86;--estim:#8b96a3;--prev:#6d4bd1;--meta:#b7791f;--shadow:0 1px 2px #0b172808,0 6px 20px #0b17280d;
+  --ffh:"Space Grotesk",ui-sans-serif,system-ui,sans-serif;--ffb:Inter,ui-sans-serif,system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0c1014;--surface:#151b22;--surface2:#1b232c;--line:#2a333d;
+  --fg:#eaeef3;--muted:#9aa6b2;--faint:#6b7682;--accent:#3bd6c6;--accent-soft:#3bd6c61f;--good:#43c57e;--warn:#e0b24a;
+  --crit:#ef6b6b;--crit-soft:#ef6b6b1c;--info:#3bd6c6;--estim:#6b7682;--prev:#a68bff;--meta:#e0b24a;
+  --shadow:0 1px 2px #00000040,0 8px 26px #00000055;color-scheme:dark}}
+.ig *{box-sizing:border-box}
+.ig{background:var(--bg);color:var(--fg);font-family:var(--ffb);min-height:100vh}
+.ig h2,.ig h3{font-family:var(--ffh);font-weight:600;margin:0}
+.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;background:var(--surface);
+  border-bottom:1px solid var(--line);padding:12px max(16px,env(safe-area-inset-left)) 12px max(16px,env(safe-area-inset-left))}
+.brand{display:flex;align-items:baseline;gap:10px;min-width:0}
+.logo{font-family:var(--ffh);font-weight:600;letter-spacing:.14em;color:var(--accent);font-size:1.25rem}
+.bsub{color:var(--muted);font-size:.74rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.flex1{flex:1}
+.pill{font-size:.68rem;padding:4px 9px;border-radius:999px;border:1px solid var(--accent-soft);color:var(--accent);background:var(--accent-soft)}
+.sair{background:transparent;border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:6px 12px;font-size:.8rem;cursor:pointer}
+.body{display:flex;gap:0;max-width:1180px;margin:0 auto}
+.side{flex:none;width:210px;padding:18px 12px;display:flex;flex-direction:column;gap:4px;border-right:1px solid var(--line);min-height:calc(100vh - 54px)}
+.nav{display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:9px;font-size:.88rem;color:var(--muted);cursor:default}
+.nav.ativo{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.nav.off{opacity:.65}
+.nav i{margin-left:auto;font-style:normal;font-size:.6rem;color:var(--faint);border:1px solid var(--line);padding:1px 5px;border-radius:5px}
+.main{flex:1;min-width:0;padding:18px max(16px,env(safe-area-inset-right)) 48px}
+section{margin-bottom:28px}
+.sh{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.sh h2{font-size:1rem}
+.ln{flex:1;height:1px;background:var(--line)}
+.grid{display:grid;gap:12px}
+.kpi{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.units{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.two{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:15px 16px;box-shadow:var(--shadow);min-width:0}
+.tile .tk{font-size:.72rem;color:var(--muted);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tile .tv{font-family:var(--ffh);font-size:1.45rem;font-weight:600;margin-top:6px;font-variant-numeric:tabular-nums}
+.tile .tv.cr{color:var(--crit)}
+.tile .tm{font-size:.72rem;color:var(--faint);margin-top:3px}
+.tag{font-size:.58rem;letter-spacing:.04em;text-transform:uppercase;padding:2px 6px;border-radius:5px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.tag.confirmado{color:var(--good);border-color:color-mix(in srgb,var(--good) 40%,transparent)}
+.tag.informado{color:var(--info);border-color:var(--accent-soft);background:var(--accent-soft)}
+.tag.estimado{color:var(--estim)}
+.tag.projetado{color:var(--meta);border-color:color-mix(in srgb,var(--meta) 35%,transparent)}
+.tag.previsto{color:var(--prev);border-color:color-mix(in srgb,var(--prev) 35%,transparent)}
+.tag.meta{color:var(--meta);border-color:color-mix(in srgb,var(--meta) 35%,transparent)}
+.tag.crit{color:var(--crit);border-color:color-mix(in srgb,var(--crit) 40%,transparent);background:var(--crit-soft)}
+.legenda,.legs{display:flex;flex-wrap:wrap;gap:12px 16px;margin-top:12px;font-size:.72rem;color:var(--muted)}
+.legenda span,.legs span{display:flex;align-items:center;gap:6px}
+.sw{width:10px;height:10px;border-radius:3px;display:inline-block}
+.sw.confirmado{background:var(--good)}.sw.informado{background:var(--info)}.sw.estimado{background:var(--estim)}
+.sw.projetado{background:var(--meta)}.sw.previsto{background:var(--prev)}
+.sw.meta{background:var(--accent-soft);border:1px solid var(--accent)}.sw.real{background:var(--accent)}
+.chart{display:flex;align-items:flex-end;gap:8px;height:170px;padding-top:8px;overflow-x:auto}
+.col{flex:1;min-width:20px;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%}
+.bars{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center;gap:2px}
+.bar{width:40%;max-width:14px;border-radius:4px 4px 0 0;align-self:flex-end}
+.bar.meta{background:var(--accent-soft);border:1px solid var(--accent);border-bottom:none}
+.bar.real{background:var(--accent)}
+.mo{font-size:.62rem;color:var(--faint)}
+.muted{color:var(--muted)}
+.ct{font-size:.74rem;color:var(--muted);margin-bottom:12px;display:flex;gap:8px;align-items:center}
+.exp{display:flex;flex-direction:column;gap:9px}
+.exp .row{display:grid;grid-template-columns:92px 1fr auto;gap:10px;align-items:center;font-size:.82rem}
+.exp .lbl{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:capitalize}
+.exp .track{height:8px;border-radius:999px;background:var(--surface2);overflow:hidden}
+.exp .track i{display:block;height:100%;background:var(--accent);opacity:.85}
+.exp .amt{font-size:.8rem;font-variant-numeric:tabular-nums}
+.unit .utop{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.unit h3{font-size:.95rem}
+.st{width:8px;height:8px;border-radius:50%}.st.on{background:var(--good)}.st.off{background:var(--faint)}
+.l2{display:flex;justify-content:space-between;font-size:.82rem;color:var(--muted);margin-top:4px}
+.l2 b{color:var(--fg);font-variant-numeric:tabular-nums}
+.note{font-size:.74rem;color:var(--faint);margin-top:8px}
+.debt{display:flex;flex-direction:column;gap:12px}
+.debt .d{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.debt .nm{font-size:.85rem;display:flex;flex-direction:column;gap:2px}
+.debt .nm small{color:var(--muted);font-size:.74rem}
+.debt .val{font-family:var(--ffh);font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.debt .val.crit{color:var(--crit)}
+.ft{color:var(--faint);font-size:.74rem;margin-top:10px}
+@media (max-width:760px){.body{flex-direction:column}.side{width:auto;flex-direction:row;flex-wrap:wrap;min-height:0;border-right:none;border-bottom:1px solid var(--line)}.nav i{display:none}}
+`;

@@ -64,6 +64,17 @@ CREATE TABLE IF NOT EXISTS fin_oportunidades (
 );
 CREATE INDEX IF NOT EXISTS idx_fin_oport_status ON fin_oportunidades (status, criado_em DESC);
 
+-- Log de execução/envio das rotinas proativas (diário/semanal/mensal) — evidência e dedupe.
+CREATE TABLE IF NOT EXISTS fin_rotina_log (
+  id         BIGSERIAL PRIMARY KEY,
+  tipo       TEXT NOT NULL,        -- diario | semanal | mensal
+  enviado    BOOLEAN NOT NULL DEFAULT FALSE,
+  pulado     BOOLEAN NOT NULL DEFAULT FALSE,
+  detalhe    TEXT,
+  criado_em  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_fin_rotina_log ON fin_rotina_log (tipo, criado_em DESC);
+
 CREATE TABLE IF NOT EXISTS fin_dividas (
   id            BIGSERIAL PRIMARY KEY,
   nome          TEXT UNIQUE NOT NULL,

@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { rodarCiclo } from '@/lib/autonomia/ciclo';
 import { enviarRelatorioDiario } from '@/lib/autonomia/relatorio';
-import { resumoDiario, planejamentoSemanal, fechamentoMensal } from '@/lib/financeiro/rotinas';
-import { enviarAoDono } from '@/lib/autonomia/alerta';
+import { executarRotina, type TipoRotina } from '@/lib/financeiro/rotinas';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,14 +17,11 @@ export async function POST(req: NextRequest) {
   if (!autorizado(req)) return NextResponse.json({ ok: false, erro: 'não autorizado' }, { status: 401 });
   const sp = req.nextUrl.searchParams;
   try {
-    // Rotinas PROATIVAS da INGRID (financeiro). Agendar no cron-job.org SÓ após os testes.
+    // Rotinas PROATIVAS da INGRID (financeiro). Consolida (segunda=semanal, dia 1=mensal) e registra o envio.
     const fin = sp.get('financeiro');
     if (fin) {
-      const texto = fin === 'semanal' ? await planejamentoSemanal()
-        : fin === 'mensal' ? await fechamentoMensal()
-        : await resumoDiario();
-      const env = await enviarAoDono(texto);
-      return NextResponse.json({ ok: env.ok, rotina: fin, enviado: env.ok, erro: env.erro });
+      const tipo: TipoRotina = fin === 'semanal' ? 'semanal' : fin === 'mensal' ? 'mensal' : 'diario';
+      return NextResponse.json(await executarRotina(tipo));
     }
     if (sp.get('relatorio') === '1') return NextResponse.json(await enviarRelatorioDiario());
     const teste = sp.get('teste') === '1';
