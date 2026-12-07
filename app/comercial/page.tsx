@@ -6,6 +6,7 @@ import {
 } from '@/lib/comercial/repo';
 import { autenticado, sair } from '@/lib/comercial/auth';
 import { listar as listarNotif } from '@/lib/comercial/notificacoes';
+import Fone from './Fone';
 
 // Painel comercial do Henrique — SÓ LEITURA + "virar tarefa".
 // Autenticação por cookie httpOnly (sem senha na URL). Inteligência por SQL (sem tokens de IA).
@@ -174,9 +175,9 @@ export default async function ComercialPage() {
         <h2>Compradores procurando ({comp.length})</h2>
         {comp.length === 0 ? <p className="vazio">Nenhum.</p> : (
           <table>
-            <thead><tr><th>Contato</th><th>Categoria</th><th>Medida</th><th>Faixa de preço</th><th>UF</th><th>Urgência</th><th>Status</th></tr></thead>
+            <thead><tr><th>Contato</th><th>Telefone</th><th>Categoria</th><th>Medida</th><th>Faixa de preço</th><th>UF</th><th>Urgência</th><th>Status</th></tr></thead>
             <tbody>{comp.map((r, i) => (
-              <tr key={i}><td>{String(r.contato ?? '—')} <span className="muted">{String(r.empresa ?? '')}</span></td><td>{String(r.categoria)}</td><td>{m(r.comprimento_m)}</td><td>{brl(r.preco_min as number)} – {brl(r.preco_max as number)}</td><td>{String(r.regiao_uf ?? '—')}</td><td>{String(r.urgencia ?? '—')}</td><td>{String(r.status)}</td></tr>
+              <tr key={i}><td>{r.contato_id ? <a href={`/comercial/clientes/${String(r.contato_id)}`}>{String(r.contato ?? '—')}</a> : String(r.contato ?? '—')} <span className="muted">{String(r.empresa ?? '')}</span></td><td><Fone whatsapp={r.whatsapp as string} telefone={r.telefone as string} /></td><td>{String(r.categoria)}</td><td>{m(r.comprimento_m)}</td><td>{brl(r.preco_min as number)} – {brl(r.preco_max as number)}</td><td>{String(r.regiao_uf ?? '—')}</td><td>{String(r.urgencia ?? '—')}</td><td>{String(r.status)}</td></tr>
             ))}</tbody>
           </table>
         )}
@@ -185,9 +186,9 @@ export default async function ComercialPage() {
         <h2>Vendedores oferecendo ({vend.length})</h2>
         {vend.length === 0 ? <p className="vazio">Nenhum.</p> : (
           <table>
-            <thead><tr><th>Contato</th><th>Categoria</th><th>Medida</th><th>Pedido</th><th>UF</th><th>Status</th></tr></thead>
+            <thead><tr><th>Contato</th><th>Telefone</th><th>Categoria</th><th>Medida</th><th>Pedido</th><th>UF</th><th>Status</th></tr></thead>
             <tbody>{vend.map((r, i) => (
-              <tr key={i}><td>{String(r.contato ?? '—')} <span className="muted">{String(r.empresa ?? '')}</span></td><td>{String(r.categoria)}</td><td>{m(r.comprimento_m)}</td><td>{brl(r.preco_pedido as number)}</td><td>{String(r.regiao_uf ?? '—')}</td><td>{String(r.status)}</td></tr>
+              <tr key={i}><td>{r.contato_id ? <a href={`/comercial/clientes/${String(r.contato_id)}`}>{String(r.contato ?? '—')}</a> : String(r.contato ?? '—')} <span className="muted">{String(r.empresa ?? '')}</span></td><td><Fone whatsapp={r.whatsapp as string} telefone={r.telefone as string} /></td><td>{String(r.categoria)}</td><td>{m(r.comprimento_m)}</td><td>{brl(r.preco_pedido as number)}</td><td>{String(r.regiao_uf ?? '—')}</td><td>{String(r.status)}</td></tr>
             ))}</tbody>
           </table>
         )}

@@ -10,7 +10,7 @@ export async function compradores() {
   return query(
     `SELECT i.id, i.categoria, i.specs->>'comprimento_m' AS comprimento_m,
             i.preco_min, i.preco_max, i.regiao_uf, i.regiao_cidade, i.urgencia, i.status,
-            i.origem, c.nome AS contato, e.nome_fantasia AS empresa
+            i.origem, c.id AS contato_id, c.nome AS contato, c.whatsapp, c.telefone, e.nome_fantasia AS empresa
      FROM equip_itens i
      LEFT JOIN contatos c ON c.id = i.contato_id
      LEFT JOIN empresas e ON e.id = i.empresa_id
@@ -22,7 +22,7 @@ export async function vendedores() {
   return query(
     `SELECT i.id, i.categoria, i.specs->>'comprimento_m' AS comprimento_m,
             i.preco_pedido, i.regiao_uf, i.regiao_cidade, i.urgencia, i.status,
-            i.origem, c.nome AS contato, e.nome_fantasia AS empresa
+            i.origem, c.id AS contato_id, c.nome AS contato, c.whatsapp, c.telefone, e.nome_fantasia AS empresa
      FROM equip_itens i
      LEFT JOIN contatos c ON c.id = i.contato_id
      LEFT JOIN empresas e ON e.id = i.empresa_id
