@@ -4,6 +4,7 @@ import { disponibilidadeAtual, metaMes, receitaConfirmadaMes } from './dados';
 import { ocorrenciasDoMes, proLaboreDoMes } from './recorrencias';
 import { metasDoMes, periodoMetasVigente, type MetasPainel } from './metas';
 import { planoDeAcao, type NegocioPlano } from './plano';
+import { historicoRecente, type ItemHistorico } from './edicao';
 
 export interface PontoTrajetoria { mes: number; meta: number; realizado: number; projecao: number }
 export interface DadosPainel {
@@ -28,6 +29,7 @@ export interface DadosPainel {
   projecaoCaixa: number;
   metas: MetasPainel;
   plano: NegocioPlano[];
+  historico: ItemHistorico[];
 }
 
 export async function dadosPainel(): Promise<DadosPainel> {
@@ -101,8 +103,8 @@ export async function dadosPainel(): Promise<DadosPainel> {
 
   // Metas por negócio (período vigente) + calendário + projeção de caixa.
   const periodoMetas = await periodoMetasVigente();
-  const [ocs, proLabore, metas, plano] = await Promise.all([
-    ocorrenciasDoMes(ano, mes), proLaboreDoMes(ano, mes), metasDoMes(periodoMetas.ano, periodoMetas.mes), planoDeAcao(),
+  const [ocs, proLabore, metas, plano, historico] = await Promise.all([
+    ocorrenciasDoMes(ano, mes), proLaboreDoMes(ano, mes), metasDoMes(periodoMetas.ano, periodoMetas.mes), planoDeAcao(), historicoRecente(30),
   ]);
   const pad = (n: number) => String(n).padStart(2, '0');
   const hojeISO = `${ano}-${pad(mes)}-${pad(agora.getDate())}`;
@@ -146,5 +148,6 @@ export async function dadosPainel(): Promise<DadosPainel> {
     projecaoCaixa,
     metas,
     plano,
+    historico,
   };
 }

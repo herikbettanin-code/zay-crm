@@ -348,18 +348,42 @@ const PRIO_LBL: Record<string, string> = { alta: 'alta', media: 'média', baixa:
 const STATUS_TAG: Record<string, string> = { feito: 'confirmado', andamento: 'previsto', pendente: 'informado' };
 const STATUS_LBL: Record<string, string> = { feito: 'feito', andamento: 'em andamento', pendente: 'pendente' };
 
+const PROX_STATUS: Record<string, string> = { pendente: 'andamento', andamento: 'feito', feito: 'pendente' };
+
 function PlanoAcao({ dados }: { dados: DadosPainel }) {
   const plano = dados.plano;
+  const [status, setStatus] = useState<Record<number, string>>(() => {
+    const m: Record<number, string> = {};
+    for (const n of plano) for (const a of n.acoes) m[a.id] = a.status;
+    return m;
+  });
+  const [salvando, setSalvando] = useState<number | null>(null);
+
   if (!plano || !plano.length) {
     return <section><div className="sh"><h2>Plano de ação</h2><span className="ln" /></div><div className="card muted">Sem plano cadastrado ainda.</div></section>;
   }
-  const totalAcoes = plano.reduce((s, n) => s + n.acoes.length, 0);
-  const feitas = plano.reduce((s, n) => s + n.acoes.filter((a) => a.status === 'feito').length, 0);
+
+  async function alternar(id: number) {
+    const atual = status[id] ?? 'pendente';
+    const novo = PROX_STATUS[atual] ?? 'pendente';
+    setStatus((s) => ({ ...s, [id]: novo }));
+    setSalvando(id);
+    try {
+      const r = await fetch('/api/ingrid/plano', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, status: novo }) });
+      if (!r.ok) throw new Error();
+    } catch { setStatus((s) => ({ ...s, [id]: atual })); } // reverte em erro
+    finally { setSalvando(null); }
+  }
+
+  const todas = plano.flatMap((n) => n.acoes);
+  const totalAcoes = todas.length;
+  const feitas = todas.filter((a) => (status[a.id] ?? a.status) === 'feito').length;
+
   return (
     <section>
       <div className="sh"><h2>Plano de ação</h2><span className="ln" /></div>
       <div className="note" style={{ marginTop: 0, marginBottom: 14 }}>
-        Dezembro é preparação, janeiro é execução. {feitas} de {totalAcoes} ações concluídas. A Ingrid cobra as prioridades em aberto.
+        Dezembro é preparação, janeiro é execução. {feitas} de {totalAcoes} ações concluídas. Clique em uma ação para avançar o status (pendente → em andamento → feito). Também dá pra falar com a Ingrid: &ldquo;concluí a reativação das campanhas&rdquo;.
       </div>
       <div className="planogrid">
         {plano.map((n) => (
@@ -369,20 +393,47 @@ function PlanoAcao({ dados }: { dados: DadosPainel }) {
             {n.gargalo && <div className="l2"><span>Gargalo</span><b className="pf">{n.gargalo}</b></div>}
             {n.metaDez && <div className="l2"><span>Meta dez</span><b className="pf">{n.metaDez}</b></div>}
             <ul className="acoes">
-              {n.acoes.map((a) => (
-                <li key={a.id} className={a.status === 'feito' ? 'ok' : ''}>
-                  <span className="atxt">{a.acao}</span>
-                  <span className="ameta">
-                    <span className={`tag ${PRIO_TAG[a.prioridade] ?? 'informado'}`}>{PRIO_LBL[a.prioridade] ?? a.prioridade}</span>
-                    {a.prazo && <span className="aprazo">{a.prazo}</span>}
-                    <span className={`tag ${STATUS_TAG[a.status] ?? 'informado'}`}>{STATUS_LBL[a.status] ?? a.status}</span>
-                  </span>
-                </li>
-              ))}
+              {n.acoes.map((a) => {
+                const st = status[a.id] ?? a.status;
+                return (
+                  <li key={a.id} className={st === 'feito' ? 'ok' : ''}>
+                    <button type="button" className="acrow" onClick={() => alternar(a.id)} disabled={salvando === a.id} title="Clique para avançar o status">
+                      <span className="atxt">{a.acao}</span>
+                      <span className="ameta">
+                        <span className={`tag ${PRIO_TAG[a.prioridade] ?? 'informado'}`}>{PRIO_LBL[a.prioridade] ?? a.prioridade}</span>
+                        {a.prazo && <span className="aprazo">{a.prazo}</span>}
+                        <span className={`tag ${STATUS_TAG[st] ?? 'informado'}`}>{STATUS_LBL[st] ?? st}</span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           </div>
         ))}
       </div>
+
+      {dados.historico.length > 0 && (
+        <>
+          <div className="sh" style={{ marginTop: 18 }}><h3>Histórico de alterações</h3><span className="ln" /></div>
+          <div className="card tabwrap">
+            <table className="tab">
+              <thead><tr><th>Quando</th><th>Tipo</th><th>O quê</th><th>De → Para</th><th>Origem</th></tr></thead>
+              <tbody>
+                {dados.historico.map((h) => (
+                  <tr key={h.id}>
+                    <td className="num">{h.data}</td>
+                    <td style={{ textTransform: 'capitalize' }}>{h.tipo}</td>
+                    <td>{h.alvo}</td>
+                    <td>{h.de ?? '—'} → <b>{h.para ?? '—'}</b></td>
+                    <td>{h.origem}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
     </section>
   );
 }
@@ -553,6 +604,9 @@ section{margin-bottom:28px}
 .atxt{font-size:.86rem;line-height:1.3}
 .ameta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .aprazo{font-size:.7rem;color:var(--faint);font-variant-numeric:tabular-nums}
+.acrow{display:flex;flex-direction:column;gap:6px;width:100%;text-align:left;background:none;border:0;padding:6px 8px;margin:-6px -8px;border-radius:7px;cursor:pointer;color:inherit;font:inherit}
+.acrow:hover{background:var(--accent-soft)}
+.acrow:disabled{opacity:.6;cursor:default}
 .note{font-size:.74rem;color:var(--faint);margin-top:8px}
 .debt{display:flex;flex-direction:column;gap:12px}
 .debt .d{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}

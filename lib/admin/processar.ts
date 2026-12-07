@@ -16,6 +16,7 @@ import { esquecer } from '@/lib/memoria/zay';
 import { ehParaIngrid, pedeEstorno } from '@/lib/financeiro/roteador';
 import { detectarConfirmacao, confirmarRecorrencia } from '@/lib/financeiro/recorrencias';
 import { detectarLancamentos, registrarLancamentos, estornarUltimo } from '@/lib/financeiro/lancar';
+import { detectarEdicaoMeta, aplicarMetaNegocio, detectarEdicaoPlano, aplicarStatusAcao, pedeDesfazer, desfazerUltima } from '@/lib/financeiro/edicao';
 import { gerarRespostaIngrid } from '@/lib/financeiro/cerebro';
 
 export interface ResultadoAdmin {
@@ -140,6 +141,17 @@ export async function processarAdmin(evt: EventoWa): Promise<ResultadoAdmin> {
     return { ok: true, acao: 'respondido', respondido: true, porAudio: false, motivo: 'ingrid: baixa recorrência' };
   }
 
+  // EDIÇÃO DE META ("muda a meta mínima da rdtruck pra 20 mil") — exige "meta" + negócio + nível + valor.
+  // Vem antes do lançamento porque contém valor. Reversível com "desfaz".
+  const edMeta = await detectarEdicaoMeta(texto).catch(() => null);
+  if (edMeta) {
+    const msg = edMeta.tipo === 'meta'
+      ? await aplicarMetaNegocio(edMeta, 'whatsapp').catch(() => 'Não consegui alterar a meta agora.')
+      : edMeta.motivo;
+    await responder(evt.numero, msg, entradaFoiAudio);
+    return { ok: true, acao: 'respondido', respondido: true, porAudio: false, motivo: 'ingrid: edição meta' };
+  }
+
   // REGISTRO FINANCEIRO INSTANTÂNEO (determinístico, sem IA → custo ~zero): "30 mercado",
   // "gastei 150 gasolina e 80 alimentação", "recebi 2 mil". Grava na hora; painel reflete no próximo load.
   const lancs = detectarLancamentos(texto);
@@ -147,6 +159,24 @@ export async function processarAdmin(evt: EventoWa): Promise<ResultadoAdmin> {
     const msg = await registrarLancamentos(lancs).catch(() => '');
     await responder(evt.numero, msg || 'Não consegui registrar agora, pode repetir o valor?', entradaFoiAudio);
     return { ok: true, acao: 'respondido', respondido: true, porAudio: false, motivo: 'ingrid: lançamento' };
+  }
+
+  // EDIÇÃO DO PLANO DE AÇÃO ("concluí a reativação das campanhas", "marca como feito X").
+  // Depois do lançamento (status não tem valor). Ambíguo → pede pra especificar.
+  const edPlano = await detectarEdicaoPlano(texto).catch(() => null);
+  if (edPlano) {
+    let msg: string;
+    if (edPlano.tipo === 'plano') msg = await aplicarStatusAcao(edPlano.acaoId, edPlano.novoStatus, 'whatsapp').catch(() => 'Não consegui atualizar a ação agora.');
+    else msg = 'De qual ação você fala? ' + edPlano.opcoes.map((o) => `• ${o.label}`).join('  ') + ' — me diz o negócio junto.';
+    await responder(evt.numero, msg, entradaFoiAudio);
+    return { ok: true, acao: 'respondido', respondido: true, porAudio: false, motivo: 'ingrid: edição plano' };
+  }
+
+  // DESFAZER a última alteração (meta ou plano).
+  if (pedeDesfazer(texto)) {
+    const msg = await desfazerUltima('whatsapp').catch(() => 'Não consegui desfazer agora.');
+    await responder(evt.numero, msg, entradaFoiAudio);
+    return { ok: true, acao: 'respondido', respondido: true, porAudio: false, motivo: 'ingrid: desfazer' };
   }
 
   // DEPARTAMENTO INGRID (financeiro): estorno ou pergunta/análise.

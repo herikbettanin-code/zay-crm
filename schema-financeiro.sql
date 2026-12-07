@@ -289,3 +289,21 @@ INSERT INTO fin_plano_acao (negocio, acao, prioridade, prazo, status, ordem, cha
   ('um','Contar renda pessoal só após custos e participações','baixa','jan/2027','pendente',3,'plano:um:renda-apos-custos'),
   ('divida','Quitar a dívida com a Sony (cada R$ 12k libera ~R$ 2,4k/mês)','alta','dez/2026','pendente',1,'plano:divida:quitar')
 ON CONFLICT (chave_unica) DO NOTHING;
+
+-- ======================================================================
+-- HISTÓRICO DE ALTERAÇÕES (metas e plano de ação) — auditoria + "desfazer".
+-- Registra toda mudança feita pelo WhatsApp, pelo chat do painel ou por clique.
+-- ======================================================================
+CREATE TABLE IF NOT EXISTS fin_historico (
+  id         BIGSERIAL PRIMARY KEY,
+  tipo       TEXT NOT NULL,            -- plano | meta
+  alvo       TEXT NOT NULL,            -- rótulo legível do que mudou
+  ref_id     TEXT,                     -- id da ação ou chave fonte/nivel da meta
+  campo      TEXT,                     -- status | minima | alta | maxima
+  de         TEXT,
+  para       TEXT,
+  origem     TEXT NOT NULL DEFAULT 'painel', -- whatsapp | chat | painel
+  desfeito   BOOLEAN NOT NULL DEFAULT FALSE,
+  criado_em  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_fin_historico_data ON fin_historico (criado_em DESC);
