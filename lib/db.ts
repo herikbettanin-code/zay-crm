@@ -8,6 +8,7 @@ import path from 'node:path';
 
 let pool: Pool | null = null;
 let schemaAplicado = false;
+let aplicando: Promise<void> | null = null;
 
 export function getPool(): Pool {
   if (pool) return pool;
@@ -28,18 +29,36 @@ export function getPool(): Pool {
  *  Ambos são ADITIVOS e idempotentes: só criam o que falta, nunca apagam. */
 export async function ensureSchema(): Promise<void> {
   if (schemaAplicado) return;
-  const base = await readFile(path.join(process.cwd(), 'schema.sql'), 'utf8');
-  await getPool().query(base);
-  // Módulos opcionais: se o arquivo não existir, segue sem quebrar.
-  for (const arquivo of ['schema-comercial.sql', 'schema-atendimento.sql', 'schema-admin.sql', 'schema-recarga.sql', 'schema-memoria.sql', 'schema-financeiro.sql']) {
-    try {
-      const sql = await readFile(path.join(process.cwd(), arquivo), 'utf8');
-      await getPool().query(sql);
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException)?.code !== 'ENOENT') throw e;
+  // Uma única aplicação por processo (evita corrida entre chamadas concorrentes no boot).
+  if (!aplicando) aplicando = aplicarSchema();
+  await aplicando;
+}
+
+async function aplicarSchema(): Promise<void> {
+  // Lock de aviso do Postgres: serializa a criação do schema entre conexões/containers
+  // (evita "tuple concurrently updated" quando dois containers sobem ao mesmo tempo no deploy).
+  const client = await getPool().connect();
+  try {
+    await client.query('SELECT pg_advisory_lock(918273645)');
+    const base = await readFile(path.join(process.cwd(), 'schema.sql'), 'utf8');
+    await client.query(base);
+    // Módulos opcionais: se o arquivo não existir, segue sem quebrar.
+    for (const arquivo of ['schema-comercial.sql', 'schema-atendimento.sql', 'schema-admin.sql', 'schema-recarga.sql', 'schema-memoria.sql', 'schema-financeiro.sql']) {
+      try {
+        const sql = await readFile(path.join(process.cwd(), arquivo), 'utf8');
+        await client.query(sql);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException)?.code !== 'ENOENT') throw e;
+      }
     }
+    schemaAplicado = true;
+  } catch (e) {
+    aplicando = null; // permite nova tentativa num próximo request se falhar
+    throw e;
+  } finally {
+    try { await client.query('SELECT pg_advisory_unlock(918273645)'); } catch { /* ignore */ }
+    client.release();
   }
-  schemaAplicado = true;
 }
 
 /** Consulta com parâmetros ($1, $2, ...). Garante o schema na primeira chamada. */
