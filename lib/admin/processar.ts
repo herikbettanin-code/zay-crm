@@ -9,7 +9,7 @@ import { vozConfigurada, transcrever, sintetizar } from '@/lib/voz/elevenlabs';
 import { registrarMensagemAdmin, historicoAdmin } from './repo';
 import { gerarRespostaAdmin } from './cerebro';
 import { detectarPedidoPix } from '@/lib/recarga/comando';
-import { gerarPixMeta } from '@/lib/recarga/gerar';
+import { enfileirarPix, conectorVivoRecentemente } from '@/lib/recarga/fila';
 
 export interface ResultadoAdmin {
   ok: boolean;
@@ -57,41 +57,24 @@ async function responder(numero: string, texto: string, preferirAudio: boolean):
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 /**
- * Executa o pedido de Pix: gera o código no navegador logado e ENTREGA por TEXTO (nunca por voz —
- * um Copia e Cola precisa ser copiável). NUNCA paga. Responde algo mesmo quando falha.
+ * Enfileira o pedido de Pix para o CONECTOR LOCAL (navegador confiável no PC do Herik).
+ * A Meta exige verificação de identidade (biometria) no billing, que só o PC dele resolve.
+ * O código é gerado lá, validado no servidor e entregue por TEXTO. NUNCA paga.
  */
 async function tratarPix(numero: string, valor: number): Promise<ResultadoAdmin> {
-  await responder(numero, `Beleza, mestre. Gerando um Pix de ${brl(valor)} na Truckfort-Principal, só um instante… (eu só gero o código, o pagamento é você quem faz).`, false);
-  let r: Awaited<ReturnType<typeof gerarPixMeta>>;
   try {
-    r = await gerarPixMeta(valor); // conta padrão = TRUCKFORT-Principal (META_AD_ACCOUNT)
+    await enfileirarPix(numero, valor);
   } catch (e) {
-    console.error('[admin] gerarPixMeta lançou:', e);
-    await responder(numero, 'Deu uma falha aqui ao gerar o Pix agora. Não gerei nenhuma cobrança. Pode tentar de novo em instantes?', false);
-    return { ok: true, acao: 'respondido', respondido: true, porAudio: false, motivo: 'pix erro' };
+    console.error('[admin] enfileirarPix falhou:', e);
+    await responder(numero, 'Tive um problema pra registrar seu pedido de Pix agora. Pode tentar de novo?', false);
+    return { ok: true, acao: 'respondido', respondido: true, porAudio: false, motivo: 'pix fila erro' };
   }
-
-  if (r.ok && r.codigo) {
-    // 1) o código sozinho (fácil de copiar no WhatsApp)
-    await responder(numero, r.codigo, false);
-    // 2) os detalhes e a trava de segurança
-    const det = [
-      `✅ Pix de ${brl(r.valor)} gerado (${r.conta}).`,
-      `Beneficiário: ${r.beneficiario || 'Facebook/Meta (EBANX)'}.`,
-      r.validade ? `Validade: ${r.validade}.` : null,
-      `⚠️ É Pix dinâmico: confira na tela do seu banco que o valor é ${brl(r.valor)} antes de pagar.`,
-      `Pague pelo seu banco — eu não pago nem confirmo pagamento.`,
-    ].filter(Boolean).join('\n');
-    await responder(numero, det, false);
-    return { ok: true, acao: 'respondido', respondido: true, porAudio: false, motivo: 'pix gerado' };
-  }
-
-  // Falha controlada: explica a etapa e não arrisca nada.
-  const msg = r.erro
-    ? `Não consegui concluir a geração do Pix (etapa: ${r.etapa}). ${r.erro} Não gerei nenhuma cobrança.`
-    : `Não consegui gerar o Pix agora (etapa: ${r.etapa}). Não gerei nenhuma cobrança.`;
-  await responder(numero, msg, false);
-  return { ok: true, acao: 'respondido', respondido: true, porAudio: false, motivo: 'pix não concluído' };
+  const vivo = await conectorVivoRecentemente().catch(() => true);
+  const aviso = vivo
+    ? `Beleza, mestre! Pedi um Pix de ${brl(valor)} na Truckfort-Principal — te mando o código em instantes. (eu só gero, o pagamento é você).`
+    : `Beleza, mestre! Registrei o pedido de Pix de ${brl(valor)}. ⚠️ O conector do seu PC parece desligado — ligue ele (ou o PC) que eu gero e te mando o código. (eu só gero, o pagamento é você).`;
+  await responder(numero, aviso, false);
+  return { ok: true, acao: 'respondido', respondido: true, porAudio: false, motivo: 'pix enfileirado' };
 }
 
 export async function processarAdmin(evt: EventoWa): Promise<ResultadoAdmin> {
