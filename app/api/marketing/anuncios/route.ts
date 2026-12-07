@@ -3,7 +3,7 @@ import { listarAnuncios, insightsPorAnuncio, metaConfigurada, type AnuncioMeta, 
 import { montarArvore, compararGeral, inicioTesteAM, CRITERIO_TESTE } from '@/lib/marketing/anuncios';
 import { lerPeriodo } from '@/lib/marketing/periodo';
 import { CacheTTL } from '@/lib/marketing/cache';
-import { autenticado } from '@/lib/comercial/auth';
+import { contexto, podeArea } from '@/lib/comercial/acesso';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,7 +26,7 @@ let ultimoForcar = 0;
 async function autorizado(req: NextRequest): Promise<boolean> {
   const seg = process.env.AUTONOMIA_SECRET?.trim();
   if (seg && (req.nextUrl.searchParams.get('k') === seg || req.headers.get('x-autonomia-key') === seg)) return true;
-  return autenticado();
+  return podeArea(await contexto(), 'marketing');
 }
 
 export async function GET(req: NextRequest) {

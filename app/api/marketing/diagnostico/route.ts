@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { probarCamposConta, metaConfigurada } from '@/lib/marketing/meta';
-import { autenticado } from '@/lib/comercial/auth';
+import { contexto, podeArea } from '@/lib/comercial/acesso';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 async function autorizado(req: NextRequest): Promise<boolean> {
   const seg = process.env.AUTONOMIA_SECRET?.trim();
   if (seg && (req.nextUrl.searchParams.get('k') === seg || req.headers.get('x-autonomia-key') === seg)) return true;
-  return autenticado();
+  return podeArea(await contexto(), 'marketing');
 }
 
 const CAMPOS = [
