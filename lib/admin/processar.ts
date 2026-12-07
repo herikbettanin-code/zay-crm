@@ -10,6 +10,9 @@ import { registrarMensagemAdmin, historicoAdmin } from './repo';
 import { gerarRespostaAdmin } from './cerebro';
 import { detectarPedidoPix } from '@/lib/recarga/comando';
 import { enfileirarPix, conectorVivoRecentemente } from '@/lib/recarga/fila';
+import { detectarPedidoMemoria } from '@/lib/memoria/comando';
+import { memorizarExplicito, capturarMemoria } from '@/lib/memoria/captura';
+import { esquecer } from '@/lib/memoria/zay';
 
 export interface ResultadoAdmin {
   ok: boolean;
@@ -111,6 +114,19 @@ export async function processarAdmin(evt: EventoWa): Promise<ResultadoAdmin> {
     return await tratarPix(evt.numero, pedidoPix.valor);
   }
 
+  // AÇÃO DIRETA: pedido explícito de memória ("memoriza isso" / "esquece X"). Confirma SÓ após gravar.
+  const pedMem = detectarPedidoMemoria(texto);
+  if (pedMem.ehEsquecer) {
+    const n = await esquecer(pedMem.conteudo || texto).catch(() => 0);
+    await responder(evt.numero, n ? 'Pronto, esqueci isso.' : 'Não achei isso na memória pra esquecer.', entradaFoiAudio);
+    return { ok: true, acao: 'respondido', respondido: true, porAudio: false, motivo: 'memória: esquecer' };
+  }
+  if (pedMem.ehMemorizar) {
+    const assunto = await memorizarExplicito(pedMem.conteudo || texto).catch(() => '');
+    await responder(evt.numero, assunto ? 'Guardado. Vou lembrar disso.' : 'Não entendi o que memorizar — me diz de novo?', entradaFoiAudio);
+    return { ok: true, acao: 'respondido', respondido: true, porAudio: false, motivo: 'memória: memorizar' };
+  }
+
   if (!claudeConfigured()) return { ok: true, acao: 'recebida', motivo: 'IA não configurada' };
 
   const historico = await historicoAdmin(evt.numero, 20);
@@ -123,5 +139,11 @@ export async function processarAdmin(evt: EventoWa): Promise<ResultadoAdmin> {
   }
 
   const r = await responder(evt.numero, resposta, entradaFoiAudio);
+
+  // Captura automática de fatos duráveis (só em mensagens substantivas — evita custo/ruído à toa).
+  if (texto.trim().length >= 25) {
+    await capturarMemoria(texto, resposta).catch(() => { /* memória é best-effort, nunca quebra a resposta */ });
+  }
+
   return { ok: true, acao: 'respondido', respondido: r.respondido, porAudio: r.porAudio };
 }
