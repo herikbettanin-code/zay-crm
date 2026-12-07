@@ -14,7 +14,7 @@ import { detectarPedidoMemoria } from '@/lib/memoria/comando';
 import { memorizarExplicito, capturarMemoria } from '@/lib/memoria/captura';
 import { esquecer } from '@/lib/memoria/zay';
 import { ehParaIngrid, pedeEstorno } from '@/lib/financeiro/roteador';
-import { detectarLancamento, registrarLancamento, estornarUltimo } from '@/lib/financeiro/lancar';
+import { detectarLancamentos, registrarLancamentos, estornarUltimo } from '@/lib/financeiro/lancar';
 import { gerarRespostaIngrid } from '@/lib/financeiro/cerebro';
 
 export interface ResultadoAdmin {
@@ -130,32 +130,29 @@ export async function processarAdmin(evt: EventoWa): Promise<ResultadoAdmin> {
     return { ok: true, acao: 'respondido', respondido: true, porAudio: false, motivo: 'memória: memorizar' };
   }
 
-  // DEPARTAMENTO INGRID (financeiro): reconhece pelo nome "Ingrid" ou pelo tema. Entra antes da ZAY geral.
-  if (ehParaIngrid(texto) || pedeEstorno(texto)) {
-    // Estorno/correção do último lançamento.
-    if (pedeEstorno(texto)) {
-      const msg = await estornarUltimo().catch(() => 'Não consegui estornar agora.');
-      await responder(evt.numero, msg, entradaFoiAudio);
-      return { ok: true, acao: 'respondido', respondido: true, porAudio: false, motivo: 'ingrid: estorno' };
-    }
-    // Registro de lançamento ("gastei R$350 com alimentação", "recebi R$5.000").
-    const lanc = detectarLancamento(texto);
-    if (lanc.tipo && lanc.valor != null) {
-      const msg = await registrarLancamento(lanc).catch(() => '');
-      await responder(evt.numero, msg || 'Não consegui registrar agora, pode repetir o valor?', entradaFoiAudio);
-      if (msg) await capturarMemoria(texto, msg).catch(() => { /* best-effort */ });
-      return { ok: true, acao: 'respondido', respondido: true, porAudio: false, motivo: 'ingrid: lançamento' };
-    }
-    // Pergunta/análise financeira → cérebro da Ingrid (dados reais + memória).
-    if (claudeConfigured()) {
-      const histIngrid = await historicoAdmin(evt.numero, 20);
-      let resp: string;
-      try { resp = await gerarRespostaIngrid({ mensagem: texto, historico: histIngrid }); }
-      catch (e) { console.error('[ingrid] cérebro falhou:', e); resp = 'Tive um problema pra puxar o financeiro agora. Tenta de novo daqui a pouco?'; }
-      const r = await responder(evt.numero, resp, entradaFoiAudio);
-      if (texto.trim().length >= 25) await capturarMemoria(texto, resp).catch(() => { /* best-effort */ });
-      return { ok: true, acao: 'respondido', respondido: r.respondido, porAudio: r.porAudio, motivo: 'ingrid' };
-    }
+  // REGISTRO FINANCEIRO INSTANTÂNEO (determinístico, sem IA → custo ~zero): "30 mercado",
+  // "gastei 150 gasolina e 80 alimentação", "recebi 2 mil". Grava na hora; painel reflete no próximo load.
+  const lancs = detectarLancamentos(texto);
+  if (lancs.length) {
+    const msg = await registrarLancamentos(lancs).catch(() => '');
+    await responder(evt.numero, msg || 'Não consegui registrar agora, pode repetir o valor?', entradaFoiAudio);
+    return { ok: true, acao: 'respondido', respondido: true, porAudio: false, motivo: 'ingrid: lançamento' };
+  }
+
+  // DEPARTAMENTO INGRID (financeiro): estorno ou pergunta/análise.
+  if (pedeEstorno(texto)) {
+    const msg = await estornarUltimo().catch(() => 'Não consegui estornar agora.');
+    await responder(evt.numero, msg, entradaFoiAudio);
+    return { ok: true, acao: 'respondido', respondido: true, porAudio: false, motivo: 'ingrid: estorno' };
+  }
+  if (ehParaIngrid(texto) && claudeConfigured()) {
+    const histIngrid = await historicoAdmin(evt.numero, 20);
+    let resp: string;
+    try { resp = await gerarRespostaIngrid({ mensagem: texto, historico: histIngrid }); }
+    catch (e) { console.error('[ingrid] cérebro falhou:', e); resp = 'Tive um problema pra puxar o financeiro agora. Tenta de novo daqui a pouco?'; }
+    const r = await responder(evt.numero, resp, entradaFoiAudio);
+    if (texto.trim().length >= 25) await capturarMemoria(texto, resp).catch(() => { /* best-effort */ });
+    return { ok: true, acao: 'respondido', respondido: r.respondido, porAudio: r.porAudio, motivo: 'ingrid' };
   }
 
   if (!claudeConfigured()) return { ok: true, acao: 'recebida', motivo: 'IA não configurada' };
