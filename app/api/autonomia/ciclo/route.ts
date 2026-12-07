@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { rodarCiclo } from '@/lib/autonomia/ciclo';
 import { enviarRelatorioDiario } from '@/lib/autonomia/relatorio';
 import { executarRotina, type TipoRotina } from '@/lib/financeiro/rotinas';
+import { rodarSeguimentos } from '@/lib/agente/seguimento';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,6 +24,8 @@ export async function POST(req: NextRequest) {
       const tipo: TipoRotina = fin === 'semanal' ? 'semanal' : fin === 'mensal' ? 'mensal' : 'diario';
       return NextResponse.json(await executarRotina(tipo));
     }
+    // Só o reaquecimento de conversas paradas (leve, pode rodar de poucos em poucos minutos).
+    if (sp.get('seguimentos') === '1') return NextResponse.json(await rodarSeguimentos());
     if (sp.get('relatorio') === '1') return NextResponse.json(await enviarRelatorioDiario());
     const teste = sp.get('teste') === '1';
     return NextResponse.json(await rodarCiclo({ teste }));
@@ -35,6 +38,6 @@ export async function GET() {
   return NextResponse.json({
     ok: true,
     servico: 'autonomia/ciclo',
-    dica: 'POST ?k=SEGREDO roda um ciclo; ?teste=1 envia teste; ?relatorio=1 resumo comercial; ?financeiro=diario|semanal|mensal envia a rotina da Ingrid.',
+    dica: 'POST ?k=SEGREDO roda um ciclo; ?teste=1 envia teste; ?seguimentos=1 só reaquece conversas paradas; ?relatorio=1 resumo comercial; ?financeiro=diario|semanal|mensal envia a rotina da Ingrid.',
   });
 }

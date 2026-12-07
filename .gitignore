@@ -9,3 +9,6 @@ __pycache__/
 *.pyc
 ferramentas/receber-config.json
 node_modules/
+
+# TypeScript incremental build info (artefato local)
+*.tsbuildinfo

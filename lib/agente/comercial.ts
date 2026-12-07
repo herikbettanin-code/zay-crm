@@ -16,6 +16,7 @@ import { registrarMidiaRecebida, anexarObjeto } from '@/lib/atendimento/repo';
 import { enviarPushAtendimento } from '@/lib/push';
 import { baixarMidiaEvolution, guardarMidia, type MidiaBaixada } from '@/lib/atendimento/midia';
 import { origemDoLead } from './origem';
+import { avancarEtapaPorEvidencia } from './etapa';
 import { sttConfigurada, transcrever } from '@/lib/voz/elevenlabs';
 
 const MAX_RESUMO = 500;
@@ -189,6 +190,16 @@ export async function processarWebhookComercial(body: WaWebhookBody): Promise<Re
       }
     } catch (e) {
       console.error('[comercial] extração/cruzamento falhou:', e);
+    }
+  }
+
+  // ---------- Etapa 2d: a Luara avança o funil por evidência ----------
+  // Determinístico, sem IA extra. Só com IA no comando; só empurra pra frente; nunca fecha venda.
+  if (!atendimentoHumano && texto) {
+    try {
+      await avancarEtapaPorEvidencia(negocioId, valePenaExtrair(texto));
+    } catch (e) {
+      console.error('[comercial] avanço de etapa falhou:', e);
     }
   }
 
