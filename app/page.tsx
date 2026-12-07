@@ -1,4 +1,5 @@
 import { funil, negociosParados } from '@/lib/crm/repo';
+import { exigirAreaPagina } from '@/lib/comercial/acesso';
 
 // Sempre dados frescos do banco (nada de cache).
 export const dynamic = 'force-dynamic';
@@ -15,6 +16,7 @@ function dataBR(d: string) {
 }
 
 export default async function Page() {
+  await exigirAreaPagina('funil');
   let etapas: EtapaFunil[] = [];
   let parados: Parado[] = [];
   let erro = '';

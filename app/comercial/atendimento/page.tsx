@@ -1,11 +1,15 @@
-import { redirect } from 'next/navigation';
-import { autenticado } from '@/lib/comercial/auth';
+import { exigirAreaPagina } from '@/lib/comercial/acesso';
 import Chat from './Chat';
 
-// Atendimento comercial pelo CRM (estilo WhatsApp Web). Só com sessão válida.
+// Atendimento comercial pelo CRM (estilo WhatsApp Web). Protegido pela área 'atendimento'.
 export const dynamic = 'force-dynamic';
 
 export default async function AtendimentoPage() {
-  if (!(await autenticado())) redirect('/comercial/entrar');
-  return <Chat />;
+  await exigirAreaPagina('atendimento');
+  return (
+    <>
+      <header className="crm-head"><h1>Atendimento</h1></header>
+      <Chat />
+    </>
+  );
 }

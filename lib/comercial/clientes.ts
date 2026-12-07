@@ -32,12 +32,13 @@ export async function listarClientes(busca = ''): Promise<ClienteLista[]> {
 
 export interface FichaNegocio { id: number; titulo: string; etapa: string | null; status: string; valor_estimado: number | null; proxima_acao: string | null; proxima_acao_em: string | null; produto_interesse: string | null }
 export interface FichaInteracao { canal: string | null; direcao: string | null; por: string; resumo: string | null; tem_anexo: boolean; criado_em: string }
-export interface FichaItem { papel: string; categoria: string; comprimento_m: string | null; preco_min: number | null; preco_max: number | null; preco_pedido: number | null; regiao_uf: string | null; status: string }
+export interface FichaItem { papel: string; categoria: string; comprimento_m: string | null; preco_min: number | null; preco_max: number | null; preco_pedido: number | null; regiao_uf: string | null; urgencia: string | null; status: string }
+export interface FichaMidia { objeto: string; tipo: string | null; mime: string | null; criado_em: string }
 export interface FichaCliente {
   id: number; nome: string | null; cargo: string | null; whatsapp: string | null; telefone: string | null; email: string | null; nao_contatar: boolean;
   empresa_id: number | null; empresa: string | null; cidade: string | null; estado: string | null; segmento: string | null; empresa_origem: string | null;
   criado_em: string; ultimo_contato: string | null;
-  negocios: FichaNegocio[]; interacoes: FichaInteracao[]; itens: FichaItem[];
+  negocios: FichaNegocio[]; interacoes: FichaInteracao[]; itens: FichaItem[]; midias: FichaMidia[];
 }
 
 /** Ficha completa de um cliente/lead: dados, negociações, histórico e interesses. */
@@ -62,8 +63,57 @@ export async function fichaCliente(id: number): Promise<FichaCliente | null> {
      FROM interacoes WHERE contato_id = $1 ORDER BY criado_em DESC LIMIT 60`, [id]);
 
   const itens = await query<FichaItem>(
-    `SELECT papel, categoria, specs->>'comprimento_m' AS comprimento_m, preco_min, preco_max, preco_pedido, regiao_uf, status
+    `SELECT papel, categoria, specs->>'comprimento_m' AS comprimento_m, preco_min, preco_max, preco_pedido, regiao_uf, urgencia, status
      FROM equip_itens WHERE contato_id = $1 ORDER BY criado_em DESC`, [id]);
 
-  return { ...c, negocios, interacoes, itens };
+  const midias = await query<FichaMidia>(
+    `SELECT anexo->>'objeto' AS objeto, anexo->>'tipo' AS tipo, anexo->>'mime' AS mime,
+            to_char(criado_em AT TIME ZONE 'America/Sao_Paulo','DD/MM/YYYY HH24:MI') AS criado_em
+     FROM interacoes WHERE contato_id = $1 AND anexo IS NOT NULL AND anexo->>'objeto' IS NOT NULL
+     ORDER BY criado_em DESC LIMIT 40`, [id]);
+
+  return { ...c, negocios, interacoes, itens, midias };
+}
+
+const brl0 = (v: number | string | null) => (v == null || v === '' ? null : (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }));
+
+/** Briefing determinístico (ZERO token): monta resumo, pendências e próxima ação a partir
+ *  do que já está estruturado no banco. Atualiza sozinho conforme novos dados chegam. */
+export function montarBriefing(f: FichaCliente): { texto: string; pendencias: string[]; proximaAcao: string } {
+  const aberto = f.negocios.find((n) => n.status === 'aberto') ?? f.negocios[0];
+  const partes: string[] = [];
+  partes.push(`${f.nome || 'Lead'}${f.empresa && f.empresa !== f.nome ? ` (${f.empresa})` : ''}${f.cidade ? `, ${f.cidade}${f.estado ? '/' + f.estado : ''}` : ''}.`);
+  if (f.empresa_origem) partes.push(`Origem: ${f.empresa_origem}.`);
+
+  const compra = f.itens.filter((i) => i.papel === 'comprador');
+  const venda = f.itens.filter((i) => i.papel === 'vendedor');
+  for (const i of compra) {
+    const faixa = brl0(i.preco_min) || brl0(i.preco_max) ? ` por ${[brl0(i.preco_min), brl0(i.preco_max)].filter(Boolean).join('–')}` : '';
+    partes.push(`Procura ${i.categoria}${i.comprimento_m ? ` ${i.comprimento_m} m` : ''}${faixa}${i.regiao_uf ? ` (${i.regiao_uf})` : ''}.`);
+  }
+  for (const i of venda) {
+    partes.push(`Oferece ${i.categoria}${i.comprimento_m ? ` ${i.comprimento_m} m` : ''}${brl0(i.preco_pedido) ? ` por ${brl0(i.preco_pedido)}` : ''}${i.regiao_uf ? ` (${i.regiao_uf})` : ''}.`);
+  }
+  if (!compra.length && !venda.length && aberto?.produto_interesse) partes.push(`Interesse: ${aberto.produto_interesse}.`);
+  if (aberto?.etapa) partes.push(`Etapa atual: ${aberto.etapa}.`);
+  if (f.interacoes.length) partes.push(`${f.interacoes.length} interação(ões); último contato em ${f.ultimo_contato || '—'}.`);
+
+  // Pendências = dados que faltam para avançar.
+  const pend: string[] = [];
+  if (!f.whatsapp && !f.telefone) pend.push('telefone');
+  const alvo = compra[0] || venda[0];
+  if (alvo) {
+    if (!alvo.comprimento_m) pend.push('medida do equipamento');
+    if (alvo.papel === 'comprador' && alvo.preco_min == null && alvo.preco_max == null) pend.push('faixa de preço (orçamento)');
+    if (alvo.papel === 'vendedor' && alvo.preco_pedido == null) pend.push('preço pedido');
+    if (!alvo.regiao_uf) pend.push('localização (UF)');
+    if (!alvo.urgencia) pend.push('urgência');
+  }
+  if (aberto && !aberto.proxima_acao) pend.push('próxima ação definida');
+
+  const proximaAcao = aberto?.proxima_acao
+    || (pend.length ? `Confirmar ${pend.filter((p) => p !== 'próxima ação definida').slice(0, 2).join(' e ') || 'os dados pendentes'} com o cliente.`
+      : 'Retornar o contato e avançar a negociação.');
+
+  return { texto: partes.join(' '), pendencias: pend, proximaAcao };
 }

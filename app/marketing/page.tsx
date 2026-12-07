@@ -1,9 +1,10 @@
 import Painel from './painel';
+import { exigirAreaPagina } from '@/lib/comercial/acesso';
 
-// Painel de Anúncios (Meta Ads) — SÓ LEITURA. Acesso pelo login do site (cookie), sem senha na URL.
-// O middleware já garante a sessão; aqui é só entregar o painel (componente cliente).
+// Painel de Anúncios (Meta Ads) — SÓ LEITURA. Protegido pela área 'marketing' no servidor.
 export const dynamic = 'force-dynamic';
 
-export default function MarketingPage() {
+export default async function MarketingPage() {
+  await exigirAreaPagina('marketing');
   return <Painel />;
 }

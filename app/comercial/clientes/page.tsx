@@ -1,15 +1,13 @@
-import { redirect } from 'next/navigation';
 import Link from 'next/link';
-import { autenticado } from '@/lib/comercial/auth';
+import { exigirAreaPagina } from '@/lib/comercial/acesso';
 import { listarClientes } from '@/lib/comercial/clientes';
-import Shell from '../_shell';
 import Fone from '../Fone';
 
-// Central de Clientes e leads (Fase 1). Só leitura. Telefone acessível direto na lista.
+// Central de Clientes e leads (Fase 1). Só leitura. Protegida pela área 'clientes' no servidor.
 export const dynamic = 'force-dynamic';
 
 export default async function ClientesPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  if (!(await autenticado())) redirect('/comercial/entrar');
+  await exigirAreaPagina('clientes');
   const q = (await searchParams).q?.trim() ?? '';
 
   let clientes: Awaited<ReturnType<typeof listarClientes>> = [];
@@ -18,7 +16,8 @@ export default async function ClientesPage({ searchParams }: { searchParams: Pro
   catch { erro = 'Não consegui consultar o banco agora.'; }
 
   return (
-    <Shell ativo="clientes" titulo="Clientes e leads">
+    <>
+      <header className="crm-head"><h1>Clientes e leads</h1></header>
       <form className="crm-busca" action="/comercial/clientes" method="get">
         <input name="q" defaultValue={q} placeholder="Buscar por nome, telefone, empresa ou cidade…" />
         <button type="submit">Buscar</button>
@@ -54,6 +53,6 @@ export default async function ClientesPage({ searchParams }: { searchParams: Pro
           )}
         </div>
       )}
-    </Shell>
+    </>
   );
 }

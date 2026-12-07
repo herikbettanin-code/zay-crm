@@ -1,5 +1,4 @@
-import { redirect } from 'next/navigation';
-import { autenticado } from '@/lib/comercial/auth';
+import { exigirAreaPagina } from '@/lib/comercial/acesso';
 import {
   contagens, itensPorOrigem, itensComOrigem, duplicados, pacotesVsBanco, oportunidadesAM, notificacoesResumo,
 } from '@/lib/comercial/auditoria';
@@ -13,7 +12,7 @@ const s = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : S
 const brl = (v: unknown) => (v == null || v === '' ? '—' : (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 
 export default async function AuditoriaPage() {
-  if (!(await autenticado())) redirect('/comercial/entrar');
+  await exigirAreaPagina('auditoria');
 
   let erro = '';
   let cont: Row[] = [], porOrigem: Row[] = [], itens: Row[] = [], pac: Row[] = [], opp: Row[] = [], notif: Row[] = [];

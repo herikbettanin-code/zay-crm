@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { autenticado } from '@/lib/comercial/auth';
+import { exigirAreaApi } from '@/lib/comercial/acesso';
 import { assumir, devolver, registrarEnvioVendedor, registrarEnvioMidiaVendedor, contatoDoNegocio } from '@/lib/atendimento/repo';
 import { enviarTexto, enviarMidia, evoConfigured } from '@/lib/agente/evolution';
 import { subirObjeto, minioConfigured } from '@/lib/comercial/minio';
@@ -9,7 +9,8 @@ import { subirObjeto, minioConfigured } from '@/lib/comercial/minio';
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
-  if (!(await autenticado())) return NextResponse.json({ ok: false, erro: 'não autorizado' }, { status: 401 });
+  const g = await exigirAreaApi('atendimento');
+  if ('bloqueio' in g) return g.bloqueio;
   const body = (await req.json().catch(() => null)) as { acao?: string; negocio_id?: number; texto?: string; base64?: string; mime?: string } | null;
   const acao = body?.acao;
   const negocioId = Number(body?.negocio_id);

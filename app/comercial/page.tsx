@@ -1,10 +1,9 @@
 import { revalidatePath } from 'next/cache';
-import { redirect } from 'next/navigation';
 import {
   resumo, matches, compradores, vendedores, compradoresSemVendedor, vendedoresSemComprador,
   abaixoDoMercado, demanda, oportunidadesAM, negociacoes, marketing, oportunidadeVirarTarefa,
 } from '@/lib/comercial/repo';
-import { autenticado, sair } from '@/lib/comercial/auth';
+import { exigirAreaPagina, contexto, podeArea } from '@/lib/comercial/acesso';
 import { listar as listarNotif } from '@/lib/comercial/notificacoes';
 import Fone from './Fone';
 
@@ -21,7 +20,7 @@ const m = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : `
 // ---- Server Action: transforma a oportunidade em tarefa comercial ----
 async function criarTarefa(formData: FormData) {
   'use server';
-  if (!(await autenticado())) return; // só com sessão válida
+  if (!podeArea(await contexto(), 'geral')) return; // só com permissão
   const descricao = String(formData.get('descricao') ?? '').trim();
   if (!descricao) return;
   const empresaId = Number(formData.get('empresa_id')) || undefined;
@@ -30,15 +29,8 @@ async function criarTarefa(formData: FormData) {
   revalidatePath('/comercial');
 }
 
-// ---- Server Action: sair (limpa o cookie) ----
-async function logout() {
-  'use server';
-  await sair();
-  redirect('/comercial/entrar');
-}
-
 export default async function ComercialPage() {
-  if (!(await autenticado())) redirect('/comercial/entrar');
+  await exigirAreaPagina('geral');
 
   let erro = '';
   let R = { qualificadas: 0, a_confirmar: 0, sem_vendedor: 0, sem_comprador: 0 };
@@ -67,10 +59,7 @@ export default async function ComercialPage() {
 
   return (
     <>
-      <div className="painel-topo">
-        <h1>Painel comercial — Henrique</h1>
-        <form action={logout}><button type="submit" className="btn-sair">Sair</button></form>
-      </div>
+      <header className="crm-head"><h1>Visão geral — inteligência comercial</h1></header>
       <p className="sub">Oportunidades de compra e venda (baús sider e alumínio ≤ 11 m). Atualiza sozinho.</p>
 
       <div className="cards">

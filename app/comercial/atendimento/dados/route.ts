@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { autenticado } from '@/lib/comercial/auth';
+import { exigirAreaApi } from '@/lib/comercial/acesso';
 import { listarConversas, conversa } from '@/lib/atendimento/repo';
 
 // Dados do atendimento (lista de conversas, ou uma conversa com ?id=).
@@ -7,7 +7,8 @@ import { listarConversas, conversa } from '@/lib/atendimento/repo';
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
-  if (!(await autenticado())) return NextResponse.json({ ok: false, erro: 'não autorizado' }, { status: 401 });
+  const g = await exigirAreaApi('atendimento');
+  if ('bloqueio' in g) return g.bloqueio;
   const id = req.nextUrl.searchParams.get('id');
   try {
     if (id) {
