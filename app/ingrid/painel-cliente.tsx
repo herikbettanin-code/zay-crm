@@ -5,6 +5,8 @@ import type { DadosPainel } from '@/lib/financeiro/painel';
 
 const brl = (v: number | null | undefined) =>
   v == null ? '—' : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+const reg = (v: number) => (v > 0 ? brl(v) : 'Sem registros');
+const brlK = (v: number) => (v >= 1000 ? `R$ ${Math.round(v / 1000)}k` : `R$ ${Math.round(v)}`);
 const MESES = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
 export default function PainelCliente({ dados }: { dados: DadosPainel }) {
@@ -47,7 +49,7 @@ export default function PainelCliente({ dados }: { dados: DadosPainel }) {
             <div className="sh"><h2>Visão geral</h2><span className="ln" /></div>
             <div className="grid kpi">
               <Tile k="Disponibilidade" v={brl(dados.disponibilidade)} meta="caixa informado" cls="informado" />
-              <Tile k="Receita confirmada (mês)" v={brl(dados.receitaMes)} meta={`de ${dados.mes}/${dados.ano}`} cls="confirmado" />
+              <Tile k="Receita confirmada (mês)" v={reg(dados.receitaMes)} meta={`de ${dados.mes}/${dados.ano}`} cls="confirmado" />
               <Tile k="A receber" v={brl(dados.aReceber.reduce((s, a) => s + a.valor, 0))} meta="não é caixa" cls="previsto" />
               <Tile k="Despesa recorrente" v={brl(dados.despesaProjetada)} meta="/mês" cls="projetado" />
               <Tile k="Dívidas ativas" v={brl(dados.dividas.reduce((s, d) => s + (d.principal ?? 0), 0))} meta="atenção" cls="crit" />
@@ -60,16 +62,25 @@ export default function PainelCliente({ dados }: { dados: DadosPainel }) {
           <section>
             <div className="sh"><h2>Crescimento 2027 — meta × realizado</h2><span className="ln" /></div>
             <div className="card">
-              <div className="chart">
-                {dados.trajetoria2027.map((p, i) => (
-                  <div className="col" key={i} title={`${MESES[i]}: meta ${brl(p.meta)} · realizado ${brl(p.realizado)}`}>
-                    <div className="bars">
-                      <span className="bar meta" style={{ height: `${(p.meta / maxTraj) * 100}%` }} />
-                      <span className="bar real" style={{ height: `${(p.realizado / maxTraj) * 100}%` }} />
+              <div className="chartwrap">
+                <div className="yaxis">
+                  <span>{brlK(maxTraj)}</span>
+                  <span>{brlK(maxTraj * 0.75)}</span>
+                  <span>{brlK(maxTraj * 0.5)}</span>
+                  <span>{brlK(maxTraj * 0.25)}</span>
+                  <span>R$ 0</span>
+                </div>
+                <div className="chart">
+                  {dados.trajetoria2027.map((p, i) => (
+                    <div className="col" key={i} title={`${MESES[i]}: meta ${brl(p.meta)} · realizado ${brl(p.realizado)}`}>
+                      <div className="bars">
+                        <span className="bar meta" style={{ height: `${(p.meta / maxTraj) * 100}%` }} />
+                        <span className="bar real" style={{ height: `${(p.realizado / maxTraj) * 100}%` }} />
+                      </div>
+                      <span className="mo">{MESES[i]}</span>
                     </div>
-                    <span className="mo">{MESES[i]}</span>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
               <div className="legs">
                 <span><i className="sw meta" /> meta</span>
@@ -86,11 +97,22 @@ export default function PainelCliente({ dados }: { dados: DadosPainel }) {
               {dados.unidades.map((u) => (
                 <div className="card unit" key={u.slug}>
                   <div className="utop"><h3>{u.nome}</h3><span className={`st ${u.ativo ? 'on' : 'off'}`} /></div>
-                  <div className="l2"><span>Receita (mês)</span><b>{brl(u.receitaMes)}</b></div>
-                  <div className="l2"><span>Despesa (mês)</span><b>{brl(u.despesaMes)}</b></div>
+                  <div className="l2"><span>Receita (mês)</span><b>{reg(u.receitaMes)}</b></div>
+                  <div className="l2"><span>Despesa (mês)</span><b>{reg(u.despesaMes)}</b></div>
                   <div className="note">{u.ativo ? 'ativa' : 'inativa'} · dados confirmados do mês</div>
                 </div>
               ))}
+            </div>
+          </section>
+
+          {/* CENÁRIOS DE DESPESA */}
+          <section>
+            <div className="sh"><h2>Cenários de despesa pessoal</h2><span className="ln" /></div>
+            <div className="grid kpi">
+              <Tile k="Atual" v={brl(dados.despesaAtual)} meta="com dívidas" cls="projetado" />
+              <Tile k="Após quitar dívidas" v={brl(dados.despesaAposQuitacao)} meta="sem as dívidas" cls="projetado" />
+              <Tile k="Otimizado" v={brl(dados.despesaOtimizada)} meta="com economia planejada" cls="meta" />
+              <Tile k="Realizado (mês)" v={reg(dados.despesaRealizadaMes)} meta="confirmado" cls="confirmado" />
             </div>
           </section>
 
@@ -189,7 +211,8 @@ const CSS = `
 .pill{font-size:.68rem;padding:4px 9px;border-radius:999px;border:1px solid var(--accent-soft);color:var(--accent);background:var(--accent-soft)}
 .sair{background:transparent;border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:6px 12px;font-size:.8rem;cursor:pointer}
 .body{display:flex;gap:0;max-width:1180px;margin:0 auto}
-.side{flex:none;width:210px;padding:18px 12px;display:flex;flex-direction:column;gap:4px;border-right:1px solid var(--line);min-height:calc(100vh - 54px)}
+.side{flex:none;width:210px;padding:18px 12px;display:flex;flex-direction:column;gap:4px;border-right:1px solid var(--line);
+  position:sticky;top:56px;align-self:flex-start;max-height:calc(100vh - 56px);overflow-y:auto}
 .nav{display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:9px;font-size:.88rem;color:var(--muted);cursor:default}
 .nav.ativo{background:var(--accent-soft);color:var(--accent);font-weight:600}
 .nav.off{opacity:.65}
@@ -222,7 +245,10 @@ section{margin-bottom:28px}
 .sw.confirmado{background:var(--good)}.sw.informado{background:var(--info)}.sw.estimado{background:var(--estim)}
 .sw.projetado{background:var(--meta)}.sw.previsto{background:var(--prev)}
 .sw.meta{background:var(--accent-soft);border:1px solid var(--accent)}.sw.real{background:var(--accent)}
-.chart{display:flex;align-items:flex-end;gap:8px;height:170px;padding-top:8px;overflow-x:auto}
+.chartwrap{display:flex;gap:10px}
+.yaxis{flex:none;display:flex;flex-direction:column;justify-content:space-between;height:170px;padding-top:8px;font-size:.58rem;color:var(--faint);text-align:right;font-variant-numeric:tabular-nums}
+.chart{flex:1;min-width:0;display:flex;align-items:flex-end;gap:8px;height:170px;padding-top:8px;overflow-x:auto;
+  border-left:1px solid var(--line);border-bottom:1px solid var(--line);padding-left:8px}
 .col{flex:1;min-width:20px;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%}
 .bars{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center;gap:2px}
 .bar{width:40%;max-width:14px;border-radius:4px 4px 0 0;align-self:flex-end}
@@ -250,5 +276,5 @@ section{margin-bottom:28px}
 .debt .val{font-family:var(--ffh);font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
 .debt .val.crit{color:var(--crit)}
 .ft{color:var(--faint);font-size:.74rem;margin-top:10px}
-@media (max-width:760px){.body{flex-direction:column}.side{width:auto;flex-direction:row;flex-wrap:wrap;min-height:0;border-right:none;border-bottom:1px solid var(--line)}.nav i{display:none}}
+@media (max-width:760px){.body{flex-direction:column}.side{width:auto;flex-direction:row;flex-wrap:wrap;min-height:0;border-right:none;border-bottom:1px solid var(--line);position:static;max-height:none;top:auto}.nav i{display:none}}
 `;

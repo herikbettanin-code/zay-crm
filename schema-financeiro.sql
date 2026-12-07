@@ -64,6 +64,19 @@ CREATE TABLE IF NOT EXISTS fin_oportunidades (
 );
 CREATE INDEX IF NOT EXISTS idx_fin_oport_status ON fin_oportunidades (status, criado_em DESC);
 
+-- Reduções planejadas por categoria (cenário otimizado de despesa pessoal).
+CREATE TABLE IF NOT EXISTS fin_cenario_despesa (
+  categoria  TEXT PRIMARY KEY,
+  reducao    NUMERIC(14,2) NOT NULL DEFAULT 0,
+  observacao TEXT
+);
+INSERT INTO fin_cenario_despesa (categoria, reducao, observacao) VALUES
+  ('alimentacao', 1000, '4.000 -> 3.000'),
+  ('lazer', 2000, '5.000 -> 3.000'),
+  ('servicos_pessoais', 500, '2.000 -> 1.500'),
+  ('familia', 1000, '3.000 -> 2.000')
+ON CONFLICT (categoria) DO NOTHING;
+
 -- Log de execução/envio das rotinas proativas (diário/semanal/mensal) — evidência e dedupe.
 CREATE TABLE IF NOT EXISTS fin_rotina_log (
   id         BIGSERIAL PRIMARY KEY,

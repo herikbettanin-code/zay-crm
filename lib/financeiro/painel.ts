@@ -10,6 +10,10 @@ export interface DadosPainel {
   receitaMes: number;
   falta: number;
   despesaProjetada: number;
+  despesaAtual: number;        // projetada + pagamentos de dívida (R$ 36.600)
+  despesaAposQuitacao: number; // projetada (R$ 27.100)
+  despesaOtimizada: number;    // após quitação - economia planejada (R$ 22.600)
+  despesaRealizadaMes: number; // confirmada no mês (0 = sem registros)
   aReceber: { categoria: string; valor: number; descricao: string }[];
   dividas: { nome: string; principal: number | null; juros: number | null; pagamento: number | null }[];
   unidades: { slug: string; nome: string; ativo: boolean; receitaMes: number; despesaMes: number }[];
@@ -36,6 +40,11 @@ export async function dadosPainel(): Promise<DadosPainel> {
   const despProj = await one<{ v: string | null }>(
     `SELECT COALESCE(SUM(valor),0) AS v FROM fin_movimentacoes
      WHERE valido=TRUE AND negocio='pessoal' AND direcao='despesa' AND classificacao='projetada'`);
+  const economiaRow = await one<{ v: string | null }>(`SELECT COALESCE(SUM(reducao),0) AS v FROM fin_cenario_despesa`);
+  const despRealRow = await one<{ v: string | null }>(
+    `SELECT COALESCE(SUM(valor),0) AS v FROM fin_movimentacoes
+     WHERE valido=TRUE AND negocio='pessoal' AND direcao='despesa' AND classificacao='confirmada'
+       AND date_trunc('month', ref_data) = date_trunc('month', (now() AT TIME ZONE 'America/Sao_Paulo')::date)`);
 
   const neg = await query<{ slug: string; nome: string; ativo: boolean }>(
     `SELECT slug, nome, ativo FROM fin_negocios ORDER BY tipo DESC, nome`);
@@ -69,13 +78,21 @@ export async function dadosPainel(): Promise<DadosPainel> {
      WHERE valido=TRUE AND negocio='pessoal' AND direcao='despesa'
      GROUP BY categoria ORDER BY SUM(valor) DESC`);
 
+  const projetada = despProj?.v != null ? Number(despProj.v) : 0;
+  const pagamentosDivida = dividasRows.reduce((s, d) => s + (d.pagamento_mes != null ? Number(d.pagamento_mes) : 0), 0);
+  const economia = economiaRow?.v != null ? Number(economiaRow.v) : 0;
+
   return {
     ano, mes,
     disponibilidade: disp,
     metaMes: meta,
     receitaMes: receita,
     falta: meta != null ? Math.max(0, meta - receita) : 0,
-    despesaProjetada: despProj?.v != null ? Number(despProj.v) : 0,
+    despesaProjetada: projetada,
+    despesaAtual: projetada + pagamentosDivida,
+    despesaAposQuitacao: projetada,
+    despesaOtimizada: Math.max(0, projetada - economia),
+    despesaRealizadaMes: despRealRow?.v != null ? Number(despRealRow.v) : 0,
     aReceber: aReceberRows.map((r) => ({ categoria: r.categoria, valor: Number(r.valor), descricao: r.descricao ?? '' })),
     dividas: dividasRows.map((d) => ({
       nome: d.nome,
