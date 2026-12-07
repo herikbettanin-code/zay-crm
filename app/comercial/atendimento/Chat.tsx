@@ -27,6 +27,13 @@ const brl = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
 const hora = (s: string | null) => { if (!s) return ''; try { return new Date(s).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
 const quem = (por: string) => (por === 'cliente' ? 'Cliente' : por === 'humano' ? 'Vendedor' : 'ZAY (IA)');
 const ehImagem = (t: string | null) => t === 'imagem' || t === 'image' || t === 'foto';
+function chaveParaBytes(base64: string): Uint8Array {
+  const pad = '='.repeat((4 - (base64.length % 4)) % 4);
+  const b64 = (base64 + pad).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(b64); const arr = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+  return arr;
+}
 
 export default function Chat() {
   const [conversas, setConversas] = useState<ConversaResumo[]>([]);
@@ -38,9 +45,15 @@ export default function Chat() {
   const [novas, setNovas] = useState(false);
   const [lightbox, setLightbox] = useState<string | null>(null);
   const [filtro, setFiltro] = useState<Filtro>('todas');
+  const [gravando, setGravando] = useState(false);
+  const [pushOn, setPushOn] = useState(false);
+  const [podePush, setPodePush] = useState(false);
 
   const msgsRef = useRef<HTMLDivElement | null>(null);
-  const fileRef = useRef<HTMLInputElement | null>(null);
+  const camRef = useRef<HTMLInputElement | null>(null);
+  const galRef = useRef<HTMLInputElement | null>(null);
+  const recRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
   const convIdRef = useRef<number | null>(null);  // conversa atualmente renderizada
   const qtdRef = useRef(0);                        // nº de mensagens já vistas
   const pertoRef = useRef(true);                   // usuário está perto do fim?
@@ -69,6 +82,16 @@ export default function Chat() {
     const t = setInterval(() => carregarConversa(sel), 4000);
     return () => clearInterval(t);
   }, [sel, carregarConversa]);
+
+  // Abrir conversa vinda de notificação (?c=) e de cliques na notificação (mensagem do SW).
+  useEffect(() => {
+    try { const c = new URLSearchParams(window.location.search).get('c'); if (c) setSel(Number(c)); } catch { /* ignore */ }
+    setPodePush('Notification' in window && 'serviceWorker' in navigator && !!process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY && Notification.permission !== 'granted');
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const onMsg = (ev: MessageEvent) => { const d = ev.data as { tipo?: string; negocioId?: number }; if (d?.tipo === 'abrir-conversa' && d.negocioId) setSel(Number(d.negocioId)); };
+    navigator.serviceWorker.addEventListener('message', onMsg);
+    return () => navigator.serviceWorker.removeEventListener('message', onMsg);
+  }, []);
 
   const irAoFim = useCallback(() => {
     const el = msgsRef.current; if (!el) return;
@@ -138,13 +161,51 @@ export default function Chat() {
     } finally { setEnviando(false); }
   }
 
+  async function enviarAudioBlob(blob: Blob) {
+    if (!sel) return;
+    setEnviando(true);
+    try {
+      const dataUrl = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(new Error('leitura')); r.readAsDataURL(blob); });
+      const base64 = dataUrl.split(',')[1] ?? '';
+      pertoRef.current = true;
+      const ok = await acao({ acao: 'enviar_audio', negocio_id: sel, base64, mime: blob.type || 'audio/webm' });
+      if (ok) { await carregarConversa(sel); carregarLista(); requestAnimationFrame(irAoFim); }
+    } finally { setEnviando(false); }
+  }
+
+  async function alternarGravacao() {
+    if (gravando) { try { recRef.current?.stop(); } catch { /* ignore */ } return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mime = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '';
+      const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      chunksRef.current = [];
+      rec.ondataavailable = (e) => { if (e.data.size) chunksRef.current.push(e.data); };
+      rec.onstop = () => { stream.getTracks().forEach((t) => t.stop()); const blob = new Blob(chunksRef.current, { type: rec.mimeType }); setGravando(false); if (blob.size) enviarAudioBlob(blob); };
+      recRef.current = rec; rec.start(); setGravando(true);
+    } catch { setErro('Não consegui acessar o microfone.'); }
+  }
+
+  async function ativarNotificacoes() {
+    try {
+      const chave = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+      if (!chave) return;
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') return;
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chaveParaBytes(chave) });
+      const r = await fetch('/comercial/push/inscrever', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(sub) });
+      if (r.ok) { setPushOn(true); setPodePush(false); }
+    } catch { /* silencioso */ }
+  }
+
   function voltarLista() { setSel(null); setConv(null); convIdRef.current = null; }
 
   return (
     <div className={`at-wrap ${sel !== null ? 'tem-sel' : ''}`}>
       {/* LISTA */}
       <aside className="at-lista">
-        <div className="at-cab"><b>Conversas</b></div>
+        <div className="at-cab"><b>Conversas</b>{podePush ? <button className="at-sino" onClick={ativarNotificacoes} title="Ativar notificações">🔔 ativar</button> : pushOn ? <span className="at-sino on">🔔 ativas</span> : null}</div>
         <div className="at-filtros">
           {([['todas', 'Todas'], ['nao_lidas', 'Não lidas'], ['ia', 'IA'], ['vendedor', 'Vendedor']] as [Filtro, string][]).map(([f, rot]) => (
             <button key={f} className={`at-fchip ${filtro === f ? 'on' : ''}`} onClick={() => setFiltro(f)}>{rot}</button>
@@ -204,6 +265,8 @@ export default function Chat() {
                       </span>
                     ) : temMidia && m.anexo_tipo === 'video' ? (
                       <video className="at-foto" src={src} controls preload="none" />
+                    ) : temMidia && m.anexo_tipo === 'audio' ? (
+                      <audio className="at-audio" src={src} controls preload="none" />
                     ) : temMidia ? (
                       <a className="at-anexo" href={src} target="_blank" rel="noreferrer">📎 abrir {m.anexo_tipo}</a>
                     ) : null}
@@ -217,11 +280,15 @@ export default function Chat() {
             {novas ? <button className="at-novas" onClick={() => { irAoFim(); setNovas(false); }}>novas mensagens ↓</button> : null}
             {erro ? <div className="at-erro">{erro}</div> : null}
             <footer className="at-composer">
-              <input ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }}
+              <input ref={camRef} type="file" accept="image/*" capture="environment" style={{ display: 'none' }}
                 onChange={(e) => { const f = e.target.files?.[0]; if (f) enviarFoto(f); e.currentTarget.value = ''; }} />
-              <button type="button" className="at-foto-btn" title="Enviar foto" onClick={() => fileRef.current?.click()} disabled={enviando}>📷</button>
+              <input ref={galRef} type="file" accept="image/*,video/*" style={{ display: 'none' }}
+                onChange={(e) => { const f = e.target.files?.[0]; if (f) enviarFoto(f); e.currentTarget.value = ''; }} />
+              <button type="button" className="at-foto-btn" title="Câmera" onClick={() => camRef.current?.click()} disabled={enviando}>📷</button>
+              <button type="button" className="at-foto-btn" title="Galeria (foto/vídeo)" onClick={() => galRef.current?.click()} disabled={enviando}>🖼️</button>
+              <button type="button" className={`at-foto-btn ${gravando ? 'rec' : ''}`} title={gravando ? 'Parar e enviar' : 'Gravar áudio'} onClick={alternarGravacao} disabled={enviando && !gravando}>{gravando ? '⏹' : '🎤'}</button>
               <input value={texto} onChange={(e) => setTexto(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') enviar(); }}
-                placeholder={conv.atendimento === 'vendedor' ? 'Escreva como vendedor…' : 'Enviar assume o atendimento…'} />
+                placeholder={gravando ? 'Gravando áudio…' : conv.atendimento === 'vendedor' ? 'Escreva como vendedor…' : 'Enviar assume o atendimento…'} />
               <button onClick={enviar} disabled={enviando || !texto.trim()}>{enviando ? '…' : 'Enviar'}</button>
             </footer>
           </>
@@ -308,9 +375,13 @@ export default function Chat() {
         .at-ts{font-size:10px;color:var(--silver);text-align:right;margin-top:2px}
         .at-novas{position:absolute;left:50%;transform:translateX(-50%);bottom:74px;background:var(--bord);color:#fff;border:0;border-radius:999px;padding:7px 14px;font-size:12px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.2);z-index:2}
         .at-erro{color:#b91c1c;font-size:12px;padding:0 16px}
-        .at-composer{display:flex;gap:8px;padding:12px 16px;background:#fff;border-top:1px solid var(--line)}
-        .at-composer input{flex:1;border:1px solid var(--line);border-radius:999px;padding:9px 14px;font-size:14px;outline:none}
-        .at-foto-btn{border:1px solid var(--line);background:#fff;border-radius:999px;width:40px;cursor:pointer}
+        .at-composer{display:flex;gap:6px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));background:#fff;border-top:1px solid var(--line)}
+        .at-composer input[type=text],.at-composer>input:not([type]){flex:1;border:1px solid var(--line);border-radius:999px;padding:9px 14px;font-size:16px;outline:none;min-width:0}
+        .at-foto-btn{border:1px solid var(--line);background:#fff;border-radius:999px;width:40px;min-width:40px;cursor:pointer;font-size:16px}
+        .at-foto-btn.rec{background:var(--bord);color:#fff;border-color:var(--bord)}
+        .at-audio{display:block;max-width:240px;margin-bottom:4px}
+        .at-sino{font-size:12px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 9px;cursor:pointer;color:var(--bord)}
+        .at-sino.on{color:#059669;border-color:#bfe3c8}
         .at-composer>button:last-child{border:0;background:var(--bord);color:#fff;border-radius:999px;padding:9px 18px;cursor:pointer}
         .at-composer button:disabled{opacity:.5;cursor:default}
         .at-info{padding:16px}

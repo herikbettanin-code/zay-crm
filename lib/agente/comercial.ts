@@ -13,6 +13,7 @@ import { claudeConfigured } from './claude';
 import { extrairDemanda, demandaUtil, valePenaExtrair } from './extrair';
 import { upsertItemDemanda, notificarMatchesQualificados, demandaDoNegocio } from '@/lib/comercial/repo';
 import { registrarMidiaRecebida, anexarObjeto } from '@/lib/atendimento/repo';
+import { enviarPushAtendimento } from '@/lib/push';
 import { baixarMidiaEvolution, guardarMidia, type MidiaBaixada } from '@/lib/atendimento/midia';
 import { origemDoLead } from './origem';
 import { sttConfigurada, transcrever } from '@/lib/voz/elevenlabs';
@@ -139,6 +140,12 @@ export async function processarWebhookComercial(body: WaWebhookBody): Promise<Re
       console.error('[comercial] mídia recebida falhou:', e);
     }
   }
+
+  // ---------- Push: avisa os vendedores do atendimento (se configurado) ----------
+  try {
+    const corpoPush = texto && trecho ? trecho : (evt.temMidia ? '📷 enviou uma mídia' : 'Nova mensagem');
+    void enviarPushAtendimento(negocioId, nomeExibicao(evt), corpoPush);
+  } catch { /* push é best-effort, nunca quebra o atendimento */ }
 
   // ---------- Etapa 2b: responder o cliente ----------
   // Só responde a mensagens de TEXTO, se um vendedor NÃO assumiu e o WhatsApp comercial está configurado.

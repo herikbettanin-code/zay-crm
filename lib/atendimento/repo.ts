@@ -182,19 +182,21 @@ export async function anexarObjeto(interacaoId: number, objeto: string, mime: st
 
 /** Registra no histórico uma FOTO que o vendedor enviou pelo número comercial (e marca atendimento humano). */
 export async function registrarEnvioMidiaVendedor(p: {
-  negocioId: number; contatoId?: number; empresaId?: number; messageId?: string; objeto: string; mime: string; legenda?: string;
+  negocioId: number; contatoId?: number; empresaId?: number; messageId?: string; objeto: string; mime: string; legenda?: string; tipo?: string;
 }): Promise<void> {
+  const tipo = p.tipo || 'imagem';
+  const rot = tipo === 'video' ? '[vídeo]' : tipo === 'audio' ? '[áudio]' : '[foto]';
   await query(`UPDATE negocios SET atendimento_humano=true, assumido_em=COALESCE(assumido_em, now()) WHERE id=$1`, [p.negocioId]);
   if (p.messageId) {
     await query(
       `INSERT INTO wa_mensagens (message_id, from_me, texto) VALUES ($1,true,$2) ON CONFLICT (message_id) DO NOTHING`,
-      [p.messageId, p.legenda ?? '[foto]']);
+      [p.messageId, p.legenda ?? rot]);
   }
   await query(
     `INSERT INTO interacoes (empresa_id, contato_id, negocio_id, canal, direcao, por, resumo, anexo)
      VALUES ($1,$2,$3,'whatsapp','enviada','humano',$4,$5::jsonb)`,
-    [p.empresaId ?? null, p.contatoId ?? null, p.negocioId, p.legenda ? `[foto] ${p.legenda}` : '[foto]',
-     JSON.stringify({ tipo: 'imagem', objeto: p.objeto, mime: p.mime, status: 'ok' })]);
+    [p.empresaId ?? null, p.contatoId ?? null, p.negocioId, p.legenda ? `${rot} ${p.legenda}` : rot,
+     JSON.stringify({ tipo, objeto: p.objeto, mime: p.mime, status: 'ok' })]);
 }
 
 /** Dados do contato/empresa de um negócio (para enviar e para nomear o objeto da mídia). */

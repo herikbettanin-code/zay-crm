@@ -85,3 +85,14 @@ CREATE TABLE IF NOT EXISTS crm_leitura (
   UNIQUE (usuario_id, negocio_id)
 );
 CREATE INDEX IF NOT EXISTS idx_crm_leitura_user ON crm_leitura (usuario_id);
+
+-- -------- Inscrições de Web Push (notificações no celular) --------
+-- Por usuário (0 = admin). Guarda a inscrição do navegador/PWA. Push só liga com VAPID no ambiente.
+CREATE TABLE IF NOT EXISTS crm_push_sub (
+  endpoint   TEXT PRIMARY KEY,
+  usuario_id BIGINT NOT NULL,
+  p256dh     TEXT NOT NULL,
+  auth       TEXT NOT NULL,
+  criado_em  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_push_user ON crm_push_sub (usuario_id);
