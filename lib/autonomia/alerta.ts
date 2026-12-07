@@ -5,7 +5,7 @@
 import { enviarTexto, evoConfigured } from '@/lib/agente/evolution';
 
 /** Número do dono para onde vão os avisos: 1º de ADMIN_WHATSAPP, com ZAY_OWNER como fallback. */
-function donoNumero(): string {
+export function donoNumero(): string {
   const admin = (process.env.ADMIN_WHATSAPP || '')
     .split(',')
     .map((s: string) => s.replace(/\D/g, ''))

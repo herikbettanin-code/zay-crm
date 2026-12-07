@@ -19,6 +19,7 @@ export interface DadosPainel {
   unidades: { slug: string; nome: string; ativo: boolean; receitaMes: number; despesaMes: number }[];
   trajetoria2027: PontoTrajetoria[];
   despesasCategoria: { categoria: string; valor: number }[];
+  movimentacoes: { id: number; negocio: string; direcao: string; categoria: string; valor: number; classificacao: string; data: string }[];
 }
 
 export async function dadosPainel(): Promise<DadosPainel> {
@@ -78,6 +79,14 @@ export async function dadosPainel(): Promise<DadosPainel> {
      WHERE valido=TRUE AND negocio='pessoal' AND direcao='despesa'
      GROUP BY categoria ORDER BY SUM(valor) DESC`);
 
+  // Histórico de movimentações reais (exclui o orçamento 'projetada').
+  const movRows = await query<{ id: number; negocio: string; direcao: string; categoria: string | null; valor: string; classificacao: string; data: string }>(
+    `SELECT id, negocio, direcao, categoria, valor, classificacao,
+            to_char(ref_data, 'DD/MM/YYYY') AS data
+     FROM fin_movimentacoes
+     WHERE valido=TRUE AND classificacao <> 'projetada'
+     ORDER BY ref_data DESC, criado_em DESC LIMIT 100`);
+
   const projetada = despProj?.v != null ? Number(despProj.v) : 0;
   const pagamentosDivida = dividasRows.reduce((s, d) => s + (d.pagamento_mes != null ? Number(d.pagamento_mes) : 0), 0);
   const economia = economiaRow?.v != null ? Number(economiaRow.v) : 0;
@@ -103,5 +112,9 @@ export async function dadosPainel(): Promise<DadosPainel> {
     unidades,
     trajetoria2027,
     despesasCategoria: despCat.map((c) => ({ categoria: c.categoria, valor: Number(c.v) })),
+    movimentacoes: movRows.map((m) => ({
+      id: m.id, negocio: m.negocio, direcao: m.direcao, categoria: m.categoria ?? '—',
+      valor: Number(m.valor), classificacao: m.classificacao, data: m.data,
+    })),
   };
 }

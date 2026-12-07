@@ -1,0 +1,43 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
+import { sessaoValida, COOKIE_NOME } from '@/lib/ingrid/sessao';
+import { detectarLancamentos, registrarLancamentos, estornarUltimo } from '@/lib/financeiro/lancar';
+import { pedeEstorno } from '@/lib/financeiro/roteador';
+import { gerarRespostaIngrid } from '@/lib/financeiro/cerebro';
+import { registrarMensagemAdmin, historicoAdmin } from '@/lib/admin/repo';
+import { capturarMemoria } from '@/lib/memoria/captura';
+import { donoNumero } from '@/lib/autonomia/alerta';
+
+export const dynamic = 'force-dynamic';
+
+// Chat da Ingrid DENTRO do painel. Mesma inteligência e MESMA memória/histórico do WhatsApp
+// (grava em admin_mensagens no número do dono), então painel e WhatsApp ficam sincronizados.
+// Protegido pela sessão do painel.
+export async function POST(req: NextRequest) {
+  const jar = await cookies();
+  if (!sessaoValida(jar.get(COOKIE_NOME)?.value)) {
+    return NextResponse.json({ ok: false, erro: 'não autenticado' }, { status: 401 });
+  }
+  let mensagem = '';
+  try { mensagem = String(((await req.json()) as { mensagem?: unknown }).mensagem ?? '').trim(); } catch { /* corpo inválido */ }
+  if (!mensagem) return NextResponse.json({ ok: false, erro: 'mensagem vazia' }, { status: 400 });
+
+  const numero = donoNumero() || 'painel';
+  await registrarMensagemAdmin({ numero, direcao: 'recebida', texto: mensagem }).catch(() => {});
+
+  let resposta: string;
+  const lancs = detectarLancamentos(mensagem);
+  if (lancs.length) {
+    resposta = (await registrarLancamentos(lancs).catch(() => '')) || 'Não consegui registrar agora, pode repetir o valor?';
+  } else if (pedeEstorno(mensagem)) {
+    resposta = await estornarUltimo().catch(() => 'Não consegui estornar agora.');
+  } else {
+    const hist = await historicoAdmin(numero, 20);
+    try { resposta = await gerarRespostaIngrid({ mensagem, historico: hist }); }
+    catch { resposta = 'Tive um problema aqui agora, pode tentar de novo?'; }
+    if (mensagem.length >= 25) await capturarMemoria(mensagem, resposta).catch(() => {});
+  }
+
+  await registrarMensagemAdmin({ numero, direcao: 'enviada', texto: resposta }).catch(() => {});
+  return NextResponse.json({ ok: true, resposta });
+}
