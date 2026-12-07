@@ -31,7 +31,7 @@ export async function ensureSchema(): Promise<void> {
   const base = await readFile(path.join(process.cwd(), 'schema.sql'), 'utf8');
   await getPool().query(base);
   // Módulos opcionais: se o arquivo não existir, segue sem quebrar.
-  for (const arquivo of ['schema-comercial.sql', 'schema-atendimento.sql', 'schema-admin.sql', 'schema-recarga.sql', 'schema-memoria.sql']) {
+  for (const arquivo of ['schema-comercial.sql', 'schema-atendimento.sql', 'schema-admin.sql', 'schema-recarga.sql', 'schema-memoria.sql', 'schema-financeiro.sql']) {
     try {
       const sql = await readFile(path.join(process.cwd(), arquivo), 'utf8');
       await getPool().query(sql);

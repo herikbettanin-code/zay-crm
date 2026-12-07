@@ -1,0 +1,114 @@
+-- INGRID — Diretoria Financeira e Estratégica da ZAY.
+-- Registros financeiros estruturados no Postgres do VPS = fonte oficial (conforme diretriz).
+-- Aditivo e idempotente. Separa pessoal de empresarial e CLASSIFICA cada informação
+-- (confirmada | informada | estimada | projetada | meta | a_receber | a_pagar | pendente | cancelada).
+
+CREATE TABLE IF NOT EXISTS fin_negocios (
+  id          BIGSERIAL PRIMARY KEY,
+  slug        TEXT UNIQUE NOT NULL,
+  nome        TEXT NOT NULL,
+  tipo        TEXT NOT NULL DEFAULT 'empresarial',  -- empresarial | pessoal
+  ativo       BOOLEAN NOT NULL DEFAULT TRUE,
+  observacao  TEXT,
+  criado_em   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS fin_movimentacoes (
+  id            BIGSERIAL PRIMARY KEY,
+  negocio       TEXT NOT NULL DEFAULT 'pessoal',   -- slug (sem FK rígida p/ não quebrar)
+  direcao       TEXT NOT NULL,                      -- receita|despesa|divida|amortizacao|juros|aporte|distribuicao|reinvestimento|saldo_inicial|a_receber
+  categoria     TEXT,
+  valor         NUMERIC(14,2) NOT NULL,
+  moeda         TEXT NOT NULL DEFAULT 'BRL',
+  classificacao TEXT NOT NULL DEFAULT 'confirmada',
+  fonte         TEXT NOT NULL DEFAULT 'whatsapp',  -- whatsapp|claude|diagnostico|crm|...
+  descricao     TEXT,
+  ref_data      DATE NOT NULL DEFAULT (now() AT TIME ZONE 'America/Sao_Paulo')::date,
+  chave_unica   TEXT UNIQUE,                        -- prevenção de duplicidade (opcional)
+  valido        BOOLEAN NOT NULL DEFAULT TRUE,      -- false = estornado/corrigido (histórico preservado)
+  criado_em     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_fin_mov_negocio ON fin_movimentacoes (negocio, valido);
+CREATE INDEX IF NOT EXISTS idx_fin_mov_data    ON fin_movimentacoes (ref_data DESC);
+CREATE INDEX IF NOT EXISTS idx_fin_mov_dir     ON fin_movimentacoes (direcao, valido);
+
+CREATE TABLE IF NOT EXISTS fin_metas (
+  id          BIGSERIAL PRIMARY KEY,
+  escopo      TEXT NOT NULL DEFAULT 'pessoal',  -- pessoal | <slug>
+  ano         INT NOT NULL,
+  mes         INT NOT NULL,                      -- 1..12
+  tipo        TEXT NOT NULL DEFAULT 'renda',     -- renda | lucro | faturamento
+  valor       NUMERIC(14,2) NOT NULL,
+  observacao  TEXT,
+  criado_em   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (escopo, ano, mes, tipo)
+);
+
+CREATE TABLE IF NOT EXISTS fin_dividas (
+  id            BIGSERIAL PRIMARY KEY,
+  nome          TEXT UNIQUE NOT NULL,
+  principal     NUMERIC(14,2),
+  juros_mes_pct NUMERIC(6,2),
+  pagamento_mes NUMERIC(14,2),
+  status        TEXT NOT NULL DEFAULT 'ativa',     -- ativa | quitada | renegociada
+  prioridade    INT NOT NULL DEFAULT 0,
+  classificacao TEXT NOT NULL DEFAULT 'informada',
+  observacao    TEXT,
+  atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+  criado_em     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- ===== SEED do diagnóstico (06/12/2026) — idempotente. Valores INFORMADOS/META/A RECEBER, não confirmados. =====
+INSERT INTO fin_negocios (slug, nome, tipo, ativo) VALUES
+  ('pessoal',           'Financeiro Pessoal',  'pessoal',      TRUE),
+  ('truckfort',         'Truckfort',           'empresarial',  TRUE),
+  ('rdtruck',           'RD Truck',            'empresarial',  TRUE),
+  ('um_entretenimento', 'UM Entretenimento',   'empresarial',  TRUE),
+  ('hdigital',          'HDigital',            'empresarial',  TRUE),
+  ('transporte',        'Transporte',          'empresarial',  FALSE)
+ON CONFLICT (slug) DO NOTHING;
+
+-- Metas pessoais de renda 2027 (Jan 40k, +20k/mês).
+INSERT INTO fin_metas (escopo, ano, mes, tipo, valor, observacao) VALUES
+  ('pessoal',2027,1,'renda',40000,'meta ambiciosa, não garantida'),
+  ('pessoal',2027,2,'renda',60000,'meta ambiciosa'),
+  ('pessoal',2027,3,'renda',80000,'meta ambiciosa'),
+  ('pessoal',2027,4,'renda',100000,'meta ambiciosa'),
+  ('pessoal',2027,5,'renda',120000,'meta ambiciosa'),
+  ('pessoal',2027,6,'renda',140000,'meta ambiciosa'),
+  ('pessoal',2027,7,'renda',160000,'meta ambiciosa'),
+  ('pessoal',2027,8,'renda',180000,'meta ambiciosa'),
+  ('pessoal',2027,9,'renda',200000,'meta ambiciosa'),
+  ('pessoal',2027,10,'renda',220000,'meta ambiciosa'),
+  ('pessoal',2027,11,'renda',240000,'meta ambiciosa'),
+  ('pessoal',2027,12,'renda',260000,'meta ambiciosa')
+ON CONFLICT (escopo, ano, mes, tipo) DO NOTHING;
+
+-- Dívidas.
+INSERT INTO fin_dividas (nome, principal, juros_mes_pct, pagamento_mes, prioridade, classificacao, observacao) VALUES
+  ('Dívida prioritária (juros 20%/mês)', 12000, 20, 4500, 1, 'informada', 'pagava ~2500 só de juros; intenção de amortizar; confirmar saldo e condições com credor'),
+  ('Cartões antigos', 20000, NULL, 5000, 2, 'informada', 'despesas antigas, ~4 meses restantes; confirmar cronograma')
+ON CONFLICT (nome) DO NOTHING;
+
+-- Liquidez inicial e a receber.
+INSERT INTO fin_movimentacoes (negocio, direcao, categoria, valor, classificacao, fonte, descricao, ref_data, chave_unica) VALUES
+  ('pessoal','saldo_inicial','caixa',14000,'informada','diagnostico','Espécie 4.000 + conta 10.000','2026-12-06','diag:saldo_inicial'),
+  ('pessoal','a_receber','sony',30000,'a_receber','diagnostico','Adiantamento Sony (minha parte); não é caixa; verificar condições/impostos','2026-12-06','diag:sony')
+ON CONFLICT (chave_unica) DO NOTHING;
+
+-- Plano de despesas pessoais recorrentes (projetadas) — SEM as linhas de dívida (que vivem em fin_dividas), evitando duplicidade. Total 27.100.
+INSERT INTO fin_movimentacoes (negocio, direcao, categoria, valor, classificacao, fonte, descricao, ref_data, chave_unica) VALUES
+  ('pessoal','despesa','aluguel',6800,'projetada','diagnostico','Aluguel residencial','2026-12-01','diag:desp:aluguel'),
+  ('pessoal','despesa','agua',300,'projetada','diagnostico','Água','2026-12-01','diag:desp:agua'),
+  ('pessoal','despesa','energia',600,'projetada','diagnostico','Energia elétrica','2026-12-01','diag:desp:energia'),
+  ('pessoal','despesa','internet',300,'projetada','diagnostico','Internet','2026-12-01','diag:desp:internet'),
+  ('pessoal','despesa','alimentacao',4000,'projetada','diagnostico','Alimentação (faixa 3.000-4.000)','2026-12-01','diag:desp:alimentacao'),
+  ('pessoal','despesa','veiculo',3500,'projetada','diagnostico','Locação do veículo + seguro','2026-12-01','diag:desp:veiculo'),
+  ('pessoal','despesa','combustivel',600,'projetada','diagnostico','Combustível','2026-12-01','diag:desp:combustivel'),
+  ('pessoal','despesa','servicos_pessoais',2000,'projetada','diagnostico','Serviços pessoais e trabalhos eventuais','2026-12-01','diag:desp:servicos'),
+  ('pessoal','despesa','lazer',5000,'projetada','diagnostico','Lazer, viagens e festas','2026-12-01','diag:desp:lazer'),
+  ('pessoal','despesa','ia',700,'projetada','diagnostico','Inteligência artificial','2026-12-01','diag:desp:ia'),
+  ('pessoal','despesa','assinaturas',300,'projetada','diagnostico','Assinaturas gerais','2026-12-01','diag:desp:assinaturas'),
+  ('pessoal','despesa','familia',3000,'projetada','diagnostico','Compromissos familiares','2026-12-01','diag:desp:familia')
+ON CONFLICT (chave_unica) DO NOTHING;
