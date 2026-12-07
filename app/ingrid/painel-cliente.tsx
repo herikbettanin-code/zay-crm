@@ -166,6 +166,9 @@ function Legenda() {
 }
 
 const CSS = `
+/* Isola o painel da Ingrid do cabeçalho/nav do CRM (confidencial e separado). */
+.topo{display:none!important}
+.conteudo{padding:0!important;margin:0!important;max-width:none!important}
 :root{--bg:#eef1f4;--surface:#fff;--surface2:#f6f8fa;--line:#dce1e7;--fg:#121820;--muted:#5a6572;--faint:#8b96a3;
   --accent:#0e7c86;--accent-soft:#0e7c8618;--good:#1f9254;--warn:#b7791f;--crit:#c23b3b;--crit-soft:#c23b3b14;
   --info:#0e7c86;--estim:#8b96a3;--prev:#6d4bd1;--meta:#b7791f;--shadow:0 1px 2px #0b172808,0 6px 20px #0b17280d;

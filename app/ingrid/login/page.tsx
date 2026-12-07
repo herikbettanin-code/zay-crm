@@ -26,6 +26,9 @@ export default function LoginIngrid() {
   return (
     <div className="wrap">
       <style>{`
+        /* Isola o painel da Ingrid do cabeçalho/nav do CRM (confidencial e separado). */
+        .topo{display:none!important}
+        .conteudo{padding:0!important;margin:0!important;max-width:none!important}
         :root{--bg:#0c1014;--card:#151b22;--line:#2a333d;--fg:#eaeef3;--muted:#9aa6b2;--accent:#3bd6c6;--crit:#ef6b6b}
         *{box-sizing:border-box}
         .wrap{min-height:100vh;display:grid;place-items:center;background:
