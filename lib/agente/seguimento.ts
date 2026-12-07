@@ -4,7 +4,7 @@
 // Custo controlado: 1 chamada curta de IA só por conversa realmente parada, no máx 1 reaquecimento
 // por episódio de silêncio, e só em horário comercial. Reaproveita Evolution + Claude já existentes.
 
-import { query, one } from '@/lib/db';
+import { query } from '@/lib/db';
 import { enviarTexto, evoConfigured } from './evolution';
 import { chamarClaude, claudeConfigured } from './claude';
 import { PROMPT_COMERCIAL } from './prompt';
