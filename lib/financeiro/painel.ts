@@ -2,6 +2,7 @@
 import { query, one } from '@/lib/db';
 import { disponibilidadeAtual, metaMes, receitaConfirmadaMes } from './dados';
 import { ocorrenciasDoMes, proLaboreDoMes } from './recorrencias';
+import { metasDoMes, periodoMetasVigente, type MetasPainel } from './metas';
 
 export interface PontoTrajetoria { mes: number; meta: number; realizado: number; projecao: number }
 export interface DadosPainel {
@@ -24,6 +25,7 @@ export interface DadosPainel {
   calendario: { descricao: string; tipo: string; categoria: string; valor: number; data: string; dataISO: string; status: string }[];
   proLabore: { sextas: number; total: number };
   projecaoCaixa: number;
+  metas: MetasPainel;
 }
 
 export async function dadosPainel(): Promise<DadosPainel> {
@@ -95,8 +97,11 @@ export async function dadosPainel(): Promise<DadosPainel> {
   const pagamentosDivida = dividasRows.reduce((s, d) => s + (d.pagamento_mes != null ? Number(d.pagamento_mes) : 0), 0);
   const economia = economiaRow?.v != null ? Number(economiaRow.v) : 0;
 
-  // Calendário do mês + projeção de caixa (disponibilidade + receitas previstas a vir − despesas previstas/atrasadas).
-  const [ocs, proLabore] = await Promise.all([ocorrenciasDoMes(ano, mes), proLaboreDoMes(ano, mes)]);
+  // Metas por negócio (período vigente) + calendário + projeção de caixa.
+  const periodoMetas = await periodoMetasVigente();
+  const [ocs, proLabore, metas] = await Promise.all([
+    ocorrenciasDoMes(ano, mes), proLaboreDoMes(ano, mes), metasDoMes(periodoMetas.ano, periodoMetas.mes),
+  ]);
   const pad = (n: number) => String(n).padStart(2, '0');
   const hojeISO = `${ano}-${pad(mes)}-${pad(agora.getDate())}`;
   let projecaoCaixa = disp;
@@ -137,5 +142,6 @@ export async function dadosPainel(): Promise<DadosPainel> {
     })),
     proLabore,
     projecaoCaixa,
+    metas,
   };
 }

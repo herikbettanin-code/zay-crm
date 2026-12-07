@@ -2,6 +2,7 @@
 // projetado, meta e a receber. Base: fin_* no Postgres do VPS (fonte oficial).
 import { query, one } from '@/lib/db';
 import { resumoCompromissos } from './recorrencias';
+import { resumoMetas } from './metas';
 
 const brl = (v: number | null | undefined): string =>
   v == null ? '—' : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -70,6 +71,8 @@ export async function resumoFinanceiro(): Promise<string> {
     }
     const compromissos = await resumoCompromissos().catch(() => '');
     if (compromissos) linhas.push(compromissos);
+    const metas = await resumoMetas().catch(() => '');
+    if (metas) linhas.push(metas);
     return linhas.join('\n');
   } catch (e) {
     return `Financeiro: não consegui consultar a base agora (${e instanceof Error ? e.message : 'falha'}).`;

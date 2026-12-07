@@ -7,9 +7,10 @@ const brl = (v: number | null | undefined) =>
   v == null ? '—' : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 const reg = (v: number) => (v > 0 ? brl(v) : 'Sem registros');
 const brlK = (v: number) => (v >= 1000 ? `R$ ${Math.round(v / 1000)}k` : `R$ ${Math.round(v)}`);
+const pad2 = (x: number) => String(x).padStart(2, '0');
 const MESES = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
-type View = 'geral' | 'empresas' | 'movimentacoes' | 'calendario' | 'chat';
+type View = 'geral' | 'empresas' | 'movimentacoes' | 'calendario' | 'metas' | 'chat';
 interface Msg { de: 'herik' | 'ingrid'; texto: string }
 
 const CLS: Record<string, string> = {
@@ -40,6 +41,7 @@ export default function PainelCliente({ dados }: { dados: DadosPainel }) {
     { v: 'empresas', label: 'Empresas' },
     { v: 'movimentacoes', label: 'Movimentações' },
     { v: 'calendario', label: 'Calendário' },
+    { v: 'metas', label: 'Metas' },
     { v: 'chat', label: 'Chat Ingrid' },
   ];
 
@@ -59,7 +61,6 @@ export default function PainelCliente({ dados }: { dados: DadosPainel }) {
           {NAV.map((n) => (
             <button key={n.v} className={`nav ${view === n.v ? 'ativo' : ''}`} onClick={() => irPara(n.v)}>{n.label}</button>
           ))}
-          <button className="nav off" disabled>Metas <i>em breve</i></button>
           <button className="nav off" disabled>Plano de ação <i>em breve</i></button>
         </nav>
 
@@ -68,6 +69,7 @@ export default function PainelCliente({ dados }: { dados: DadosPainel }) {
           {view === 'empresas' && <Empresas dados={dados} empresa={empresa} setEmpresa={setEmpresa} />}
           {view === 'movimentacoes' && <Movimentacoes dados={dados} />}
           {view === 'calendario' && <Calendario dados={dados} />}
+          {view === 'metas' && <Metas dados={dados} />}
           {view === 'chat' && <Chat />}
           <footer className="ft">Ingrid · departamento interno da ZAY · dados ao vivo do banco · {dados.mes}/{dados.ano}</footer>
         </main>
@@ -270,6 +272,75 @@ function Calendario({ dados }: { dados: DadosPainel }) {
   );
 }
 
+/* ---------- METAS ---------- */
+function Metas({ dados }: { dados: DadosPainel }) {
+  const m = dados.metas;
+  if (!m || !m.temMetas) {
+    return <section><div className="sh"><h2>Metas</h2><span className="ln" /></div><div className="card muted">Sem metas cadastradas ainda.</div></section>;
+  }
+  const fmt = (v: number, u: string) => (u === 'qtd' ? String(v) : u === 'USD' ? `US$ ${v.toLocaleString('pt-BR')}` : brl(v));
+  return (
+    <section>
+      <div className="sh"><h2>Metas — {pad2(m.mes)}/{m.ano}</h2><span className="ln" /></div>
+      <div className="grid kpi">
+        <Tile k="Mínima (renda pessoal)" v={brl(m.consolidado.minima)} meta={`diário ~${brl(m.diario.minima)}`} cls="meta" />
+        <Tile k="Alta performance" v={brl(m.consolidado.alta)} meta={`diário ~${brl(m.diario.alta)}`} cls="meta" />
+        <Tile k="Máxima" v={brl(m.consolidado.maxima)} meta={`diário ~${brl(m.diario.maxima)}`} cls="meta" />
+        <Tile k="Realizado" v={reg(m.realizado)} meta={`${m.percentMinima}% da mínima`} cls="confirmado" />
+      </div>
+      <div className="card" style={{ marginTop: 14 }}>
+        <div className="ct">Acompanhamento da mínima</div>
+        <div className="prog"><i style={{ width: `${Math.min(100, m.percentMinima)}%` }} /></div>
+        <div className="l2" style={{ marginTop: 10 }}><span>Falta</span><b>{brl(m.faltaMinima)}</b></div>
+        <div className="l2"><span>Dias restantes</span><b>{m.diasRestantes}</b></div>
+        <div className="l2"><span>Diário necessário</span><b>{brl(m.diarioNecessario)}</b></div>
+        {!m.mesAtivo && <div className="note">Metas de {pad2(m.mes)}/{m.ano} — realizado começa a contar quando o mês iniciar. Dezembro é preparação.</div>}
+      </div>
+
+      <div className="sh" style={{ marginTop: 18 }}><h3>Por negócio — renda pessoal</h3><span className="ln" /></div>
+      <div className="card tabwrap">
+        <table className="tab">
+          <thead><tr><th>Negócio</th><th className="r">Mínima</th><th className="r">Alta</th><th className="r">Máxima</th></tr></thead>
+          <tbody>
+            {m.fontes.map((f) => (
+              <tr key={f.fonte}>
+                <td>{f.nome}</td>
+                <td className="r num">{f.renda ? brl(f.renda.minima) : '—'}</td>
+                <td className="r num">{f.renda ? brl(f.renda.alta) : '—'}</td>
+                <td className="r num">{f.renda ? brl(f.renda.maxima) : '—'}</td>
+              </tr>
+            ))}
+            <tr style={{ fontWeight: 600 }}>
+              <td>Total</td>
+              <td className="r num">{brl(m.consolidado.minima)}</td>
+              <td className="r num">{brl(m.consolidado.alta)}</td>
+              <td className="r num">{brl(m.consolidado.maxima)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div className="sh" style={{ marginTop: 18 }}><h3>Indicadores operacionais</h3><span className="ln" /></div>
+      <div className="card tabwrap">
+        <table className="tab">
+          <thead><tr><th>Negócio</th><th>Indicador</th><th className="r">Mínima</th><th className="r">Alta</th><th className="r">Máxima</th></tr></thead>
+          <tbody>
+            {m.fontes.flatMap((f) => f.indicadores.map((ind, i) => (
+              <tr key={`${f.fonte}-${ind.indicador}-${i}`}>
+                <td>{f.nome}</td>
+                <td style={{ textTransform: 'capitalize' }}>{ind.indicador}</td>
+                <td className="r num">{fmt(ind.minima, ind.unidade)}</td>
+                <td className="r num">{fmt(ind.alta, ind.unidade)}</td>
+                <td className="r num">{fmt(ind.maxima, ind.unidade)}</td>
+              </tr>
+            )))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 /* ---------- CHAT ---------- */
 function Chat() {
   const [msgs, setMsgs] = useState<Msg[]>([
@@ -436,6 +507,8 @@ section{margin-bottom:28px}
 .tab td{padding:8px;border-bottom:1px solid var(--line)}
 .tab .r{text-align:right}.tab .num{font-variant-numeric:tabular-nums}.tab .mut{color:var(--muted)}
 .rc-good{color:var(--good)}.rc-crit{color:var(--crit)}.rc-mut{color:var(--muted)}
+.prog{height:10px;border-radius:999px;background:var(--surface2);overflow:hidden;border:1px solid var(--line)}
+.prog>i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),color-mix(in srgb,var(--accent) 60%,var(--fg)))}
 .cal{display:flex;flex-direction:column}
 .calrow{display:grid;grid-template-columns:50px 1fr auto auto;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:.85rem}
 .calrow:last-child{border-bottom:none}

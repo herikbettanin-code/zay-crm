@@ -64,6 +64,42 @@ CREATE TABLE IF NOT EXISTS fin_oportunidades (
 );
 CREATE INDEX IF NOT EXISTS idx_fin_oport_status ON fin_oportunidades (status, criado_em DESC);
 
+-- Metas por negócio com 3 níveis (mínima/alta/máxima), por indicador e competência. Aprovadas 07/12/2026.
+CREATE TABLE IF NOT EXISTS fin_metas_negocio (
+  id           BIGSERIAL PRIMARY KEY,
+  fonte        TEXT NOT NULL,         -- rdtruck|ml_truckfort|hdigital_info|hdigital_fisicos|um|pro_labore
+  nome         TEXT NOT NULL,
+  ano          INT NOT NULL,
+  mes          INT NOT NULL,
+  indicador    TEXT NOT NULL,         -- renda_pessoal|lucro|faturamento|equipamentos|shows
+  unidade      TEXT NOT NULL DEFAULT 'BRL', -- BRL|qtd|USD
+  minima       NUMERIC(14,2),
+  alta         NUMERIC(14,2),
+  maxima       NUMERIC(14,2),
+  negocio_slug TEXT,                  -- mapeia para fin_negocios (realizado)
+  ordem        INT NOT NULL DEFAULT 0,
+  UNIQUE (fonte, ano, mes, indicador)
+);
+CREATE INDEX IF NOT EXISTS idx_fin_metas_neg ON fin_metas_negocio (ano, mes, indicador);
+
+-- Seed das metas de JANEIRO/2027 (renda pessoal + indicadores operacionais).
+INSERT INTO fin_metas_negocio (fonte, nome, ano, mes, indicador, unidade, minima, alta, maxima, negocio_slug, ordem) VALUES
+  ('pro_labore','Pró-labore',2027,1,'renda_pessoal','BRL',10000,10000,10000,'truckfort',1),
+  ('rdtruck','RD Truck',2027,1,'renda_pessoal','BRL',18750,37500,56250,'rdtruck',2),
+  ('ml_truckfort','ML Truckfort',2027,1,'renda_pessoal','BRL',4000,6000,10000,'truckfort',3),
+  ('hdigital_info','Infoprodutos',2027,1,'renda_pessoal','BRL',10000,15000,20000,'hdigital',4),
+  ('hdigital_fisicos','Produtos físicos',2027,1,'renda_pessoal','BRL',0,10000,20000,'hdigital',5),
+  ('um','UM Entretenimento',2027,1,'renda_pessoal','BRL',0,10000,20000,'um_entretenimento',6),
+  ('rdtruck','RD Truck',2027,1,'equipamentos','qtd',5,10,15,'rdtruck',2),
+  ('rdtruck','RD Truck',2027,1,'lucro','BRL',50000,100000,150000,'rdtruck',2),
+  ('hdigital_info','Infoprodutos',2027,1,'faturamento','BRL',40000,60000,80000,'hdigital',4),
+  ('hdigital_info','Infoprodutos',2027,1,'lucro','BRL',10000,15000,20000,'hdigital',4),
+  ('hdigital_fisicos','Produtos físicos',2027,1,'faturamento','BRL',20000,40000,80000,'hdigital',5),
+  ('hdigital_fisicos','Produtos físicos',2027,1,'lucro','BRL',5000,10000,20000,'hdigital',5),
+  ('um','UM Entretenimento',2027,1,'shows','qtd',4,8,12,'um_entretenimento',6),
+  ('um','UM Entretenimento',2027,1,'publicidade','BRL',6000,12000,20000,'um_entretenimento',6)
+ON CONFLICT (fonte, ano, mes, indicador) DO NOTHING;
+
 -- Reduções planejadas por categoria (cenário otimizado de despesa pessoal).
 CREATE TABLE IF NOT EXISTS fin_cenario_despesa (
   categoria  TEXT PRIMARY KEY,
