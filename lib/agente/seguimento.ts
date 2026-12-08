@@ -26,7 +26,9 @@ const MAX_RODADAS = Number(process.env.SEGUIMENTO_MAX_RODADAS ?? 1);     // reaq
 const JANELA_WA_H = Number(process.env.SEGUIMENTO_JANELA_WA_H ?? 24);    // janela do WhatsApp (não falar livre após isso)
 const HORA_INI = Number(process.env.SEGUIMENTO_HORA_INI ?? 8);          // horário comercial (BRT)
 const HORA_FIM = Number(process.env.SEGUIMENTO_HORA_FIM ?? 20);
-const LIMITE_POR_CICLO = 25;                                             // teto de envios por rodada (custo)
+// Teto de envios por rodada: cada envio faz 1 chamada de IA + Evolution (~3-5s). O cron corta em 30s,
+// então mantemos o lote pequeno pra caber na janela; o que sobrar entra na próxima rodada (10 min), sem duplicar.
+const LIMITE_POR_CICLO = Number(process.env.SEGUIMENTO_LIMITE ?? 6);
 const SENTINELA_NAO = 'NAO_ENVIAR';
 
 export interface ResultadoSeguimento { ok: boolean; candidatos: number; enviados: number; optout: number; detalhe: string }
