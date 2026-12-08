@@ -12,6 +12,9 @@ terceiros: o repositório é a fonte da verdade.
   como SaaS independente (multiempresa), reaproveitamento, etapas até os 5 primeiros clientes.
 - [`DIRETRIZ.md`](./DIRETRIZ.md) — diretriz permanente de desenvolvimento da Luara (processo,
   padrões e gates obrigatórios antes de ativar clientes externos).
+- [`AVALIACAO-PAGAMENTOS-WHATSAPP.md`](./AVALIACAO-PAGAMENTOS-WHATSAPP.md) — comparativo de
+  gateways de pagamento e custos/requisitos do WhatsApp oficial (pesquisado em 07/12/2026).
+- [`SEQUENCIA-EXECUCAO.md`](./SEQUENCIA-EXECUCAO.md) — sequência de execução para começar amanhã.
 - [`INDICADORES.md`](./INDICADORES.md) — indicadores comerciais (definições + como medir).
 - `skills/` — skills proprietárias, parametrizáveis por empresa:
   - [`skills/reaquecimento/SKILL.md`](./skills/reaquecimento/SKILL.md) — follow-up de conversas paradas.

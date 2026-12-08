@@ -150,13 +150,27 @@ sem alterar a produção da Truckfort e sem contratar serviços._
 - **E-mail transacional** (cadastro/redefinição de senha).
 - Possível aumento de tokens de IA (mais tenants).
 
-## Decisões necessárias do Herik (definem a arquitetura)
-1. **Nome/marca e domínio** do produto (ex.: `luara.app`?).
-2. O que é o **Vini** (módulo a integrar)?
-3. Truckfort **migra** pro SaaS depois ou fica separada?
-4. **Segmento(s)** dos 5 primeiros clientes (implementos, como a Truckfort, ou outros ramos?).
-5. **Gateway de pagamento** preferido (BR x Stripe).
-6. WhatsApp **oficial desde o início** ou **Evolution no piloto**?
-7. Isolamento: banco único + tenant_id (recomendado) ou mais forte desde já?
+## Decisões definidas (07/12/2026)
+1. **Nome**: **Luara**, parte do **ecossistema ZAY**. Domínio e identidade visual depois.
+2. **Vini**: produto **independente de marketing e tráfego pago** (cria campanhas, criativos,
+   publica mediante aprovação, analisa e otimiza). Poderá integrar-se à Luara e ao ZAY CRM.
+3. **Truckfort fica separada** — é o nosso **laboratório** de desenvolvimento e validação.
+4. **Multi-segmento**: a Luara **não** se limita a implementos rodoviários; atende vários
+   segmentos via **pacotes de conhecimento e configurações por mercado**.
+5. **Gateway**: avaliar **Asaas, Mercado Pago, Pagar.me, Stripe** (custos, recorrência, Pix,
+   integração) — ver [`AVALIACAO-PAGAMENTOS-WHATSAPP.md`](./AVALIACAO-PAGAMENTOS-WHATSAPP.md).
+   **Não contratar ainda.**
+6. **WhatsApp oficial é prioridade** para clientes externos — custos/requisitos/dificuldades e a
+   questão do número existente em [`AVALIACAO-PAGAMENTOS-WHATSAPP.md`](./AVALIACAO-PAGAMENTOS-WHATSAPP.md).
+7. **Implantação assistida** nos 5 primeiros clientes — não automatizar tudo antes de vender.
+8. **Repositório**: `luara-saas` (independente do domínio definitivo).
+9. **Demonstração comercial** com **dados fictícios claramente identificados**, isolada da
+   Truckfort (potenciais clientes conhecem a plataforma sem ver dados reais).
+10. A Luara **nasce com biblioteca robusta** de inteligência comercial, memória, skills,
+    conhecimento de mercado e **iniciativa** — principal diferencial.
+
+Isolamento (recomendado): banco único + `tenant_id` + escopo/RLS no início.
+
+Sequência de execução: [`SEQUENCIA-EXECUCAO.md`](./SEQUENCIA-EXECUCAO.md).
 
 Relacionado: [[diretriz-mestre-zay]], [[zay]], [[ingrid]], [[truckfort]], `luara/DIRETRIZ.md`.
