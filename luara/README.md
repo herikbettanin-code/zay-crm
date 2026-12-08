@@ -16,6 +16,10 @@ terceiros: o repositório é a fonte da verdade.
   gateways de pagamento e custos/requisitos do WhatsApp oficial (pesquisado em 07/12/2026).
 - [`SEQUENCIA-EXECUCAO.md`](./SEQUENCIA-EXECUCAO.md) — sequência de execução para começar amanhã.
 - [`INDICADORES.md`](./INDICADORES.md) — indicadores comerciais (definições + como medir).
+- `conhecimento/` — inteligência comercial (o diferencial): metodologia de vendas, pacotes de
+  conhecimento por segmento e exemplos.
+  - [`METODOLOGIA-VENDAS.md`](./conhecimento/METODOLOGIA-VENDAS.md)
+  - [`PACOTES-SEGMENTO.md`](./conhecimento/PACOTES-SEGMENTO.md) + `conhecimento/segmentos/`
 - `skills/` — skills proprietárias, parametrizáveis por empresa:
   - [`skills/reaquecimento/SKILL.md`](./skills/reaquecimento/SKILL.md) — follow-up de conversas paradas.
   - [`skills/qualificacao-comercial/SKILL.md`](./skills/qualificacao-comercial/SKILL.md) — como a Luara atende e qualifica.

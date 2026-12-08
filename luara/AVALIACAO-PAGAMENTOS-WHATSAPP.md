@@ -3,6 +3,11 @@
 _Pesquisado em 07/12/2026. **Nada contratado.** Valores de terceiros/blogs e páginas públicas —
 **confirmar na tabela oficial** antes de fechar. Fontes no fim._
 
+> **Decisão do Herik (07/12/2026)**: **preços, mensalidades, planos e gateway ficam EM ABERTO** —
+> vamos estudar a estratégia com calma (custos operacionais, concorrência, margem, receita
+> recorrente). A seção A abaixo é só insumo para essa decisão, não uma escolha fechada.
+> O **modelo de cobrança do WhatsApp foi confirmado na documentação oficial da Meta** (seção B).
+
 ---
 
 ## A. Gateways de pagamento (recorrência + Pix + integração)
@@ -62,7 +67,23 @@ mensagem entregue**, não mais por conversa)
 - **Autenticação**: ~**R$ 0,035** por mensagem.
 - **Serviço/atendimento (service)**: **grátis até 1.000 mensagens/mês por número**; depois ~R$ 0,035.
 - Conversas iniciadas por anúncio **Click-to-WhatsApp** têm período sem cobrança.
-- **Valores de blog** — confirmar na tabela oficial da Meta antes de orçar.
+- **Valores de blog** — confirmar na *rate card* oficial da Meta antes de orçar.
+
+> **Confirmado na doc oficial da Meta (07/12/2026)** — [Pricing on the WhatsApp Business Platform](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing):
+> - Cobrança **por mensagem entregue** desde **01/07/2025** (acabou a cobrança por conversa); a
+>   tarifa varia por **categoria** e **código de país** do destinatário.
+> - **5 categorias**: marketing, utility, authentication (templates) + service e Meta Business
+>   Agent (fora de template, só dentro da janela de 24h; Meta Business Agent é cobrada).
+> - **Gratuito**: mensagens do usuário→empresa; **janela de entrada gratuita** por anúncio
+>   Click-to-WhatsApp (**até 7 dias**); **1.000 mensagens de serviço por número/mês** (excedente
+>   passa a ser cobrado a partir de **01/10/2026**, exige método de pagamento no Billing Hub).
+> - **Brasil**: exemplo oficial — utility/authentication ≈ **US$ 0,0068/mensagem**; marketing é
+>   mais cara (ver rate card). **Cobrança em BRL** liberada desde **01/07/2026** (para Solution
+>   Providers e empresas integradas com faturamento no Brasil).
+> - **Requisitos**: conta de mensagens + **método de pagamento no Billing Hub**, **templates**
+>   aprovados para iniciar fora da janela de 24h, e **opt-in** do usuário.
+> - **Valores exatos por país** ficam nas **rate cards** (CSV/PDF por moeda) da Meta — confirmar
+>   lá antes de usar em projeção financeira.
 
 ### Requisitos
 - **Meta Business Manager** + **verificação do negócio** (documentos da empresa).
