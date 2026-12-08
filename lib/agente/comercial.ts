@@ -17,6 +17,7 @@ import { enviarPushAtendimento } from '@/lib/push';
 import { baixarMidiaEvolution, guardarMidia, type MidiaBaixada } from '@/lib/atendimento/midia';
 import { origemDoLead } from './origem';
 import { avancarEtapaPorEvidencia } from './etapa';
+import { marcarRespostaCliente } from './seguimento';
 import { sttConfigurada, transcrever } from '@/lib/voz/elevenlabs';
 
 const MAX_RESUMO = 500;
@@ -141,6 +142,9 @@ export async function processarWebhookComercial(body: WaWebhookBody): Promise<Re
       console.error('[comercial] mídia recebida falhou:', e);
     }
   }
+
+  // ---------- Reaquecimento: se havia um follow-up pendente e o cliente respondeu, marca a recuperação ----------
+  try { await marcarRespostaCliente(negocioId); } catch { /* best-effort, nunca quebra o atendimento */ }
 
   // ---------- Push: avisa os vendedores do atendimento (se configurado) ----------
   try {
