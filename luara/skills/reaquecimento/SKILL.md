@@ -1,59 +1,54 @@
 ---
 name: luara-reaquecimento
-description: Reaquecimento automático da Luara — follow-up de conversas paradas no WhatsApp, parametrizável por empresa.
+description: Reaquecimento automático da Luara — follow-up de conversas paradas no WhatsApp, UMA única vez por oportunidade, parametrizável por empresa.
 ---
 
 # Luara — Reaquecimento de conversas paradas
 
 Quando o cliente para de responder e a última mensagem foi da Luara (IA no comando, negócio
-aberto), passados ~20 min a Luara **analisa o contexto** e, se fizer sentido, manda **uma**
-mensagem natural pra reaquecer. Objetivo: recuperar leads que esfriariam, sem incomodar.
+aberto), depois de ~20 min a Luara **avalia UMA ÚNICA vez** se faz sentido retomar. Se fizer, manda
+**uma** mensagem curta, sutil e sem pressão. Objetivo: recuperar quem esfriaria, sem incomodar.
 
-## Garantias (não quebrar)
-- **Só reaquecimento**: o gatilho agendado chama exclusivamente o follow-up, nunca outras rotinas.
-- **Contexto antes de enviar**: a Luara lê o histórico e decide. Se o cliente **encerrou** ou
-  **pediu pra não ser contatado**, NÃO envia e o negócio entra em **opt-out** (nunca mais reaquece).
-  Opt-out determinístico por frases óbvias (sem gastar IA) + decisão da Luara (sentinela `NAO_ENVIAR`).
-- **Não dispara em conversas antigas**: só reaquece se a última fala do cliente foi dentro da
-  **janela de 24h do WhatsApp** (`SEGUIMENTO_JANELA_WA_H`).
-- **Intervenção humana interrompe**: pula conversa assumida por vendedor (`atendimento_humano=true`).
-- **Nova mensagem do cliente interrompe**: ao chegar msg do cliente, a última interação passa a ser
-  dele e a varredura (que só pega quando a última foi da IA) não seleciona o negócio; o estado é
-  recalculado a cada rodada, sem fila pendente.
-- **Sem duplicar** (inclusive em falha/reinício): no máx 1 reaquecimento por episódio; estado em
-  `crm_seguimentos` (Postgres); lote por rodada limitado — o excedente entra na próxima rodada.
-- **Horário comercial** (fuso da empresa) respeitado.
-- **Registra**: reaquecimento (interação + `crm_seguimentos`), opt-out e resposta do cliente.
+## Regras (08/12/2026 — não quebrar)
+- **Uma única vez por oportunidade.** Avaliado o caso, **nunca reaquece de novo** — nem por mensagem
+  da própria Luara, nem por nova mensagem do cliente. Não reinicia contagem.
+- **Avalia antes de enviar.** Após ~20 min, a Luara decide pelo contexto. Responde só a mensagem, ou
+  o sentinela `NAO_ENVIAR` quando não deve enviar.
+- **Respeita compromissos.** Se o cliente disse que ia **mandar fotos, verificar algo, falar com
+  alguém ou retornar depois** → **não cobra** (NAO_ENVIAR). Pediu pra parar/encerrou → nunca envia.
+- **Nunca mexe em atendimento humano** (`atendimento_humano = true`) nem fora da **janela de 24h**
+  do WhatsApp, nem fora do **horário comercial**.
+- **Mensagem sutil, curta (uma frase), contextualizada e sem pressão.**
+- **Sem duplicar — à prova de reinício e execuções simultâneas.** Estado persistente em
+  `crm_seguimentos` (Postgres) + **claim atômico** (`INSERT ... ON CONFLICT DO UPDATE ... WHERE
+  avaliado_em IS NULL RETURNING`): só um processo avalia cada negócio.
+
+## Modelo de dados (`crm_seguimentos`)
+`avaliado_em` (quando a Luara avaliou — claim; uma vez por oportunidade) · `ultima_em` (quando um
+reaquecimento foi REALMENTE enviado) · `respondido_em` (cliente voltou = recuperado) · `optout`
+(parar/compromisso respeitado/encerrado) · `base_cliente_em`, `rodadas`.
 
 ## Arquitetura
-- Lógica: `lib/agente/seguimento.ts` → `rodarSeguimentos()` (idempotente).
-- Resposta: Claude (Haiku) com a persona (`lib/agente/prompt.ts`); contexto encerrado → `NAO_ENVIAR` → opt-out.
-- Recuperação: `marcarRespostaCliente()` chamada no fluxo de entrada (`lib/agente/comercial.ts`).
-- Endpoint: `POST /api/autonomia/ciclo?seguimentos=1` (só reaquecimento).
-- Auth: header `x-autonomia-key: <AUTONOMIA_SECRET>` (preferir header; nunca segredo na URL/log).
-- Dados: `crm_seguimentos(negocio_id PK, base_cliente_em, rodadas, ultima_em, respondido_em, optout, optout_motivo)` — `schema-seguimentos.sql`.
+- Lógica: `lib/agente/seguimento.ts` → `rodarSeguimentos()` (idempotente; claim atômico).
+- Resposta/decisão: Claude com a persona (`lib/agente/prompt.ts`); contexto de compromisso/encerrado → `NAO_ENVIAR`.
+- Recuperação: `marcarRespostaCliente()` no fluxo de entrada (`lib/agente/comercial.ts`).
+- Endpoint: `POST /api/autonomia/ciclo?seguimentos=1` (auth por header `x-autonomia-key`).
 
 ## Agendamento (cron-job.org)
-`POST https://<host>/api/autonomia/ciclo?seguimentos=1`, header `x-autonomia-key`, intervalo
-`*/10 * * * *` (ajustável), fuso da empresa, "salvar respostas no histórico" ligado. Lote pequeno
-pra caber no timeout do cron (30s no plano grátis).
+`*/10 * * * *`, método POST, header `x-autonomia-key`, fuso da empresa, histórico ligado. Lote
+pequeno por rodada (`SEGUIMENTO_LIMITE`, default 6) pra caber no timeout de 30s do cron.
 
 ## Parâmetros por empresa
 | Variável | Default | Controla |
 |---|---|---|
-| `SEGUIMENTO_MIN_SILENCIO` | 20 | minutos de silêncio antes de reaquecer |
-| `SEGUIMENTO_MAX_RODADAS` | 1 | reaquecimentos por episódio |
+| `SEGUIMENTO_MIN_SILENCIO` | 20 | minutos de silêncio antes de avaliar |
 | `SEGUIMENTO_JANELA_WA_H` | 24 | janela do WhatsApp |
-| `SEGUIMENTO_HORA_INI` | 8 | início do horário comercial (hora local) |
-| `SEGUIMENTO_HORA_FIM` | 20 | fim do horário comercial (hora local) |
-| `SEGUIMENTO_LIMITE` | 6 | envios por rodada |
-+ intervalo do cron e fuso (no agendador).
-
-## Multi-empresa (evolução)
-Mover os parâmetros das variáveis globais para **config por empresa**; `rodarSeguimentos()` lê a
-config da empresa dona de cada negócio. Opt-out e registro permanecem por negócio.
+| `SEGUIMENTO_HORA_INI` / `SEGUIMENTO_HORA_FIM` | 8 / 20 | horário comercial (local) |
+| `SEGUIMENTO_LIMITE` | 6 | avaliações por rodada |
+(Não há "máximo de rodadas": é sempre **uma vez por oportunidade**.)
 
 ## Checklist de ativação
-1. `schema-seguimentos.sql` aplicado. 2. Parâmetros definidos. 3. Cron dedicado (POST, header,
-intervalo, fuso, histórico). 4. Teste controlado fora do horário → "nada enviado". 5. Em horário
-comercial, validar 1 envio real + registro. 6. Indicadores conferidos (`luara/INDICADORES.md`).
+1. `schema-seguimentos.sql` aplicado (com `avaliado_em`). 2. Cron POST + header. 3. Teste fora do
+horário → "nada enviado". 4. Testes: cliente que promete fotos (não cobra), cliente que não responde
+ao 1º reaquecimento (não manda 2º), execuções repetidas do agendador (sem duplicar), atendimento
+assumido pelo vendedor (não envia). 5. Em horário comercial, validar 1 envio real + registro.

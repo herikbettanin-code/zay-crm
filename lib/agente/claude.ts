@@ -14,11 +14,13 @@ export function claudeConfigured(): boolean {
 
 interface ClaudeResposta {
   content?: Array<{ type: string; text?: string }>;
+  stop_reason?: string;
   error?: { message?: string };
 }
 
-/** Chama o Claude com um prompt de sistema e uma mensagem do usuário. Retorna só o texto. */
-export async function chamarClaude(opts: { system: string; user: string; maxTokens?: number }): Promise<string> {
+/** Chama o Claude e devolve o texto + se a resposta foi TRUNCADA por limite de tokens
+ *  (stop_reason === 'max_tokens'). Quem chama usa 'truncado' para nunca enviar frase pela metade. */
+export async function chamarClaudeFull(opts: { system: string; user: string; maxTokens?: number }): Promise<{ texto: string; truncado: boolean }> {
   const key = apiKey();
   if (!key) throw new Error('ANTHROPIC_API_KEY não configurada');
   const model = process.env.CLAUDE_MODEL_COMERCIAL ?? process.env.CLAUDE_MODEL ?? 'claude-haiku-5-5';
@@ -35,7 +37,7 @@ export async function chamarClaude(opts: { system: string; user: string; maxToke
       },
       body: JSON.stringify({
         model,
-        max_tokens: opts.maxTokens ?? 500,
+        max_tokens: opts.maxTokens ?? 800,
         system: opts.system,
         messages: [{ role: 'user', content: opts.user }],
       }),
@@ -43,12 +45,18 @@ export async function chamarClaude(opts: { system: string; user: string; maxToke
     });
     const data = (await res.json().catch(() => null)) as ClaudeResposta | null;
     if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
-    return (data?.content ?? [])
+    const texto = (data?.content ?? [])
       .filter((c) => c.type === 'text')
       .map((c) => c.text ?? '')
       .join('')
       .trim();
+    return { texto, truncado: data?.stop_reason === 'max_tokens' };
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Compatível: retorna só o texto. */
+export async function chamarClaude(opts: { system: string; user: string; maxTokens?: number }): Promise<string> {
+  return (await chamarClaudeFull(opts)).texto;
 }

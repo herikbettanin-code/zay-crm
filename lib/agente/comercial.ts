@@ -158,14 +158,16 @@ export async function processarWebhookComercial(body: WaWebhookBody): Promise<Re
   if (!atendimentoHumano && evoConfigured() && texto) {
     try {
       const hist = (await historicoNegocio(negocioId)) as HistItem[];
-      const resposta = await gerarRespostaComercial({ nome, mensagem: texto, historico: hist });
-      if (resposta) {
-        const env = await enviarTexto(evt.numero, resposta);
-        // Registra o id da mensagem que a ZAY enviou, pra o "eco" dela no webhook não ser confundido com um vendedor.
+      // 1 ou 2 mensagens curtas e COMPLETAS (nunca fragmento truncado).
+      const mensagens = await gerarRespostaComercial({ nome, mensagem: texto, historico: hist });
+      for (const msg of mensagens) {
+        if (!msg) continue;
+        const env = await enviarTexto(evt.numero, msg);
+        // Registra o id de cada mensagem enviada, pra o "eco" dela no webhook não virar "vendedor assumiu".
         if (env.messageId) {
-          await registrarMensagemWa({ instancia: evt.instancia, remoteJid: evt.remoteJid, messageId: env.messageId, fromMe: true, texto: resposta }).catch(() => {});
+          await registrarMensagemWa({ instancia: evt.instancia, remoteJid: evt.remoteJid, messageId: env.messageId, fromMe: true, texto: msg }).catch(() => {});
         }
-        await registrarInteracao({ empresa_id: empresaId || undefined, contato_id: contatoId, negocio_id: negocioId, canal: 'whatsapp', direcao: 'enviada', por: 'ia', resumo: resposta });
+        await registrarInteracao({ empresa_id: empresaId || undefined, contato_id: contatoId, negocio_id: negocioId, canal: 'whatsapp', direcao: 'enviada', por: 'ia', resumo: msg });
         respondido = true;
       }
     } catch (e) {
