@@ -8,6 +8,8 @@ O objetivo é que o conhecimento **não dependa de conversas** nem de skills int
 terceiros: o repositório é a fonte da verdade.
 
 ## Índice
+- [`ARQUITETURA-SAAS.md`](./ARQUITETURA-SAAS.md) — arquitetura técnica e plano do produto Luara
+  como SaaS independente (multiempresa), reaproveitamento, etapas até os 5 primeiros clientes.
 - [`DIRETRIZ.md`](./DIRETRIZ.md) — diretriz permanente de desenvolvimento da Luara (processo,
   padrões e gates obrigatórios antes de ativar clientes externos).
 - [`INDICADORES.md`](./INDICADORES.md) — indicadores comerciais (definições + como medir).
