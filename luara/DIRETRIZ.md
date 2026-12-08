@@ -7,6 +7,15 @@ Estamos construindo uma **biblioteca de inteligência comercial proprietária** 
 futuro produto **Luara**. O conhecimento **não pode depender exclusivamente** de conversas ou de
 skills internas do Claude.
 
+## Prioridade de lançamento (07/12/2026) — LUARA primeiro
+A **Luara é a prioridade absoluta** de desenvolvimento, validação, divulgação e comercialização.
+**Fred** (gestor comercial e CRM), **Vini** (marketing/tráfego) e **Ingrid** (financeiro) são
+**próximos lançamentos**: podem ter estrutura, identidade e planejamento preparados e aparecer no
+site institucional como "em breve" (inclusive captando interessados pra medir demanda), **sem
+desviar recursos da Luara nem atrasá-la**. Campanhas iniciais são **só da Luara**; jornada comercial
+**simples**; **não** apresentar funcionalidade planejada como disponível nem cobrar pelo que ainda
+não entregamos; **preço em estudo**. Lançar **um produto de cada vez**.
+
 ## Regra
 Toda **nova funcionalidade comercial relevante** deverá ser:
 1. **Documentada** nesta biblioteca (`luara/`), em português, de forma objetiva.
