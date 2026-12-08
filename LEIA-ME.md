@@ -4,6 +4,9 @@ CRM comercial da Truckfort. A ZAY (agente) alimenta sozinha e os vendedores usam
 Por enquanto roda no seu PC para a gente ver funcionando; depois sobe para o VPS para a equipe.
 
 ## O que tem aqui
+- `luara/` — **Biblioteca de Inteligência Comercial da Luara** (proprietária): diretriz permanente
+  de desenvolvimento, skills parametrizáveis (reaquecimento, qualificação, avanço do funil) e os
+  indicadores comerciais. Comece por `luara/README.md`.
 - `schema.sql` — modelo de dados (testado).
 - `lib/db.ts` — conexão com o PostgreSQL; aplica o schema sozinho na 1ª vez.
 - `lib/crm/repo.ts` — operações (empresas, contatos, negócios, funil, tarefas, histórico) — testadas.
